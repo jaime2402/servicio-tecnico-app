@@ -1,0 +1,206 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model admin_users {
+  id_admin         Int     @id @default(autoincrement())
+  nombre           String  @db.VarChar(255)
+  email            String  @unique(map: "email") @db.VarChar(255)
+  password_hash    String  @db.VarChar(255)
+  nivel_privilegio String? @default("SUPERADMIN") @db.VarChar(50)
+}
+
+model detalle_servicio {
+  id_detalle      Int       @id @default(autoincrement())
+  id_servicio     Int
+  descripcion     String    @db.VarChar(255)
+  cantidad        Int?      @default(1)
+  precio_unitario Decimal   @db.Decimal(10, 2)
+  servicios       servicios @relation(fields: [id_servicio], references: [id_service], onDelete: Cascade, onUpdate: Restrict, map: "fk_detalle_servicio_serv")
+
+  @@index([id_servicio], map: "fk_detalle_servicio_serv")
+}
+
+model direcciones {
+  id_direccion    Int         @id @default(autoincrement())
+  id_usuario      Int
+  calle_numero    String?     @db.VarChar(255)
+  colonia         String?     @db.VarChar(100)
+  coordenadas_gps String?     @db.VarChar(100)
+  usuarios        usuarios    @relation(fields: [id_usuario], references: [id_usuario], onDelete: Cascade, onUpdate: Restrict, map: "fk_direcciones_usuarios")
+  servicios       servicios[]
+
+  @@index([id_usuario], map: "fk_direcciones_usuarios")
+}
+
+model equipos {
+  id_equipo    Int          @id @default(autoincrement())
+  id_usuario   Int
+  id_tipo      Int
+  marca        String?      @db.VarChar(100)
+  modelo       String?      @db.VarChar(100)
+  numero_serie String?      @db.VarChar(100)
+  descripcion  String?      @db.Text
+  tipos_equipo tipos_equipo @relation(fields: [id_tipo], references: [id_tipo], onUpdate: Restrict, map: "fk_equipos_tipo")
+  usuarios     usuarios     @relation(fields: [id_usuario], references: [id_usuario], onDelete: Cascade, onUpdate: Restrict, map: "fk_equipos_usuario")
+  servicios    servicios[]
+
+  @@index([id_tipo], map: "fk_equipos_tipo")
+  @@index([id_usuario], map: "fk_equipos_usuario")
+}
+
+model especialidades {
+  id_especialidad      Int                    @id @default(autoincrement())
+  nombre               String                 @db.VarChar(100)
+  servicios            servicios[]
+  tecnico_especialidad tecnico_especialidad[]
+}
+
+model evidencias_servicio {
+  id_evidencia   Int                                 @id @default(autoincrement())
+  id_servicio    Int
+  url_imagen     String                              @db.VarChar(255)
+  comentario     String?                             @db.VarChar(255)
+  tipo_evidencia evidencias_servicio_tipo_evidencia?
+  fecha_subida   DateTime?                           @default(now()) @db.DateTime(0)
+  servicios      servicios                           @relation(fields: [id_servicio], references: [id_service], onDelete: Cascade, onUpdate: Restrict, map: "fk_evidencias_servicio_serv")
+
+  @@index([id_servicio], map: "fk_evidencias_servicio_serv")
+}
+
+model historial_estados {
+  id_historial          Int       @id @default(autoincrement())
+  id_servicio           Int
+  estado                String    @db.VarChar(50)
+  fecha_hora            DateTime? @default(now()) @db.DateTime(0)
+  ubicacion_gps_tecnico String?   @db.VarChar(100)
+  servicios             servicios @relation(fields: [id_servicio], references: [id_service], onDelete: Cascade, onUpdate: Restrict, map: "fk_historial_servicio")
+
+  @@index([id_servicio], map: "fk_historial_servicio")
+}
+
+model pagos {
+  id_pago            Int                       @id @default(autoincrement())
+  id_servicio        Int
+  monto              Decimal                   @db.Decimal(10, 2)
+  metodo_pago        pagos_metodo_pago?
+  estado_transaccion pagos_estado_transaccion?
+  fecha_pago         DateTime?                 @db.DateTime(0)
+  servicios          servicios                 @relation(fields: [id_servicio], references: [id_service], onDelete: Cascade, onUpdate: Restrict, map: "fk_pagos_servicio")
+
+  @@index([id_servicio], map: "fk_pagos_servicio")
+}
+
+model rese_as {
+  id_rese_a         Int       @id @default(autoincrement()) @map("id_reseña")
+  id_servicio       Int
+  estrellas         Int?
+  comentario        String?   @db.Text
+  fecha_publicacion DateTime? @default(now()) @db.DateTime(0)
+  servicios         servicios @relation(fields: [id_servicio], references: [id_service], onDelete: Cascade, onUpdate: Restrict, map: "fk_reseñas_servicio")
+
+  @@index([id_servicio], map: "fk_reseñas_servicio")
+  @@map("reseñas")
+}
+
+model servicios {
+  id_service          Int                   @id @default(autoincrement())
+  id_cliente          Int
+  id_tecnico          Int?
+  id_direccion        Int
+  id_especialidad     Int
+  id_equipo           Int
+  problema_reportado  String?               @db.VarChar(255)
+  diagnostico_tecnico String?               @db.Text
+  costo_total         Decimal?              @default(0.00) @db.Decimal(10, 2)
+  fecha_creacion      DateTime?             @default(now()) @db.DateTime(0)
+  detalle_servicio    detalle_servicio[]
+  evidencias_servicio evidencias_servicio[]
+  historial_estados   historial_estados[]
+  pagos               pagos[]
+  rese_as             rese_as[]
+  usuarios            usuarios              @relation(fields: [id_cliente], references: [id_usuario], onUpdate: Restrict, map: "fk_servicios_cliente")
+  direcciones         direcciones           @relation(fields: [id_direccion], references: [id_direccion], onUpdate: Restrict, map: "fk_servicios_direccion")
+  equipos             equipos               @relation(fields: [id_equipo], references: [id_equipo], onUpdate: Restrict, map: "fk_servicios_equipo")
+  especialidades      especialidades        @relation(fields: [id_especialidad], references: [id_especialidad], onUpdate: Restrict, map: "fk_servicios_especialidad")
+  tecnicos            tecnicos?             @relation(fields: [id_tecnico], references: [id_tecnico], onDelete: Restrict, onUpdate: Restrict, map: "fk_servicios_tecnico")
+
+  @@index([id_cliente], map: "fk_servicios_cliente")
+  @@index([id_direccion], map: "fk_servicios_direccion")
+  @@index([id_equipo], map: "fk_servicios_equipo")
+  @@index([id_especialidad], map: "fk_servicios_especialidad")
+  @@index([id_tecnico], map: "fk_servicios_tecnico")
+}
+
+model talleres {
+  id_taller                 Int        @id @default(autoincrement())
+  razon_social              String     @db.VarChar(255)
+  rfc                       String     @db.VarChar(13)
+  documentos_validos        Boolean?   @default(false)
+  rating_promedio_calculado Float?     @default(0) @db.Float
+  tecnicos                  tecnicos[]
+}
+
+model tecnico_especialidad {
+  id_tecnico       Int
+  id_especialidad  Int
+  a_os_experiencia Int?           @default(0) @map("años_experiencia")
+  especialidades   especialidades @relation(fields: [id_especialidad], references: [id_especialidad], onDelete: Cascade, onUpdate: Restrict, map: "fk_te_especialidad")
+  tecnicos         tecnicos       @relation(fields: [id_tecnico], references: [id_tecnico], onDelete: Cascade, onUpdate: Restrict, map: "fk_te_tecnico")
+
+  @@id([id_tecnico, id_especialidad])
+  @@index([id_especialidad], map: "fk_te_especialidad")
+}
+
+model tecnicos {
+  id_tecnico           Int                    @id @default(autoincrement())
+  id_taller            Int
+  nombre_completo      String                 @db.VarChar(255)
+  email                String                 @unique(map: "email") @db.VarChar(255)
+  password_hash        String                 @db.VarChar(255)
+  disponible           Boolean?               @default(true)
+  servicios            servicios[]
+  tecnico_especialidad tecnico_especialidad[]
+  talleres             talleres               @relation(fields: [id_taller], references: [id_taller], onDelete: Cascade, onUpdate: Restrict, map: "fk_tecnicos_talleres")
+
+  @@index([id_taller], map: "fk_tecnicos_talleres")
+}
+
+model tipos_equipo {
+  id_tipo     Int       @id @default(autoincrement())
+  nombre_tipo String    @db.VarChar(100)
+  equipos     equipos[]
+}
+
+model usuarios {
+  id_usuario    Int           @id @default(autoincrement())
+  nombre        String        @db.VarChar(255)
+  email         String        @unique(map: "email") @db.VarChar(255)
+  password_hash String        @db.VarChar(255)
+  telefono      String?       @db.VarChar(20)
+  direcciones   direcciones[]
+  equipos       equipos[]
+  servicios     servicios[]
+}
+
+enum pagos_metodo_pago {
+  Tarjeta
+  Efectivo
+  Transferencia
+}
+
+enum evidencias_servicio_tipo_evidencia {
+  Antes
+  Durante
+  Despues
+}
+
+enum pagos_estado_transaccion {
+  Pendiente
+  Exitoso
+  Fallido
+}
