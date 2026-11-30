@@ -29,6 +29,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
       refaccionesRes,
       historialRes,
       mensajesRes,
+      solicitudesRefRes,
     ] = await Promise.all([
       sb.from("talleres").select("*"),
       sb.from("tecnicos").select("*"),
@@ -40,6 +41,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
       sb.from("refacciones_taller").select("*"),
       sb.from("historial_estados").select("*"),
       sb.from("mensajes_chat").select("*"),
+      sb.from("solicitudes_refacciones").select("*"),
     ]);
 
     // 1. Talleres
@@ -203,6 +205,22 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
         mensaje: m.mensaje,
         imagen_url: m.adjunto_url,
         fecha_envio: new Date(m.fecha_envio),
+      }));
+    }
+
+    // 10. Solicitudes de refacciones especiales
+    if (solicitudesRefRes.data && solicitudesRefRes.data.length > 0) {
+      mockStore.solicitudes_refacciones = solicitudesRefRes.data.map((sr: any) => ({
+        id_solicitud_ref: sr.id_solicitud_ref,
+        id_taller: sr.id_taller,
+        id_tecnico: sr.id_tecnico,
+        id_refaccion: sr.id_refaccion,
+        nombre_pieza: sr.nombre_pieza,
+        cantidad: sr.cantidad,
+        id_servicio: sr.id_servicio,
+        nota: sr.nota,
+        estado: sr.estado || "PENDIENTE",
+        creada_en: new Date(sr.creada_en || Date.now()),
       }));
     }
 

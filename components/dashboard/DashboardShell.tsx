@@ -271,6 +271,7 @@ function getNavGroups(
         label: "Rendimiento y Taller",
         items: [
           { href: "/tecnico/historial", label: "Mis Reparaciones", icon: CheckCircle2 },
+          { href: "/tecnico/garantias", label: "Garantías y Reclamos", icon: ShieldCheck },
           {
             href: "/tecnico/soporte",
             label: "Soporte LinkFix",

@@ -120,8 +120,26 @@ export async function PATCH(
       }
 
       const pinIngresado = String(body.pin || "").trim();
+
+      // Consultar el PIN directamente desde Supabase para máxima seguridad
+      let expectedPin = servicioRaw.pin_seguridad;
+      try {
+        const sb = getServiceSupabase();
+        const { data: dbSrv } = await sb
+          .from("servicios")
+          .select("pin_seguridad, pin_verificado")
+          .eq("id_service", idServicio)
+          .maybeSingle();
+
+        if (dbSrv?.pin_seguridad) {
+          expectedPin = dbSrv.pin_seguridad;
+        }
+      } catch {
+        // fallback a memoria
+      }
+
       const expected =
-        servicioRaw.pin_seguridad ||
+        expectedPin ||
         String(1000 + ((servicioRaw.id_service * 7919) % 9000));
 
       if (!/^\d{4}$/.test(pinIngresado) || pinIngresado !== expected) {
@@ -134,6 +152,26 @@ export async function PATCH(
       const yaEstabaVerificado = Boolean(servicioRaw.pin_verificado);
       servicioRaw.pin_verificado = true;
       servicioRaw.pin_verificado_en = servicioRaw.pin_verificado_en || new Date();
+
+      // Persistir verificación de PIN en Supabase
+      try {
+        const sb = getServiceSupabase();
+        await Promise.all([
+          sb.from("servicios").update({
+            pin_verificado: true,
+            pin_verificado_en: servicioRaw.pin_verificado_en.toISOString(),
+          }).eq("id_service", idServicio),
+          !yaEstabaVerificado
+            ? sb.from("mensajes_chat").insert({
+                id_servicio: idServicio,
+                remitente_tipo: "SISTEMA",
+                mensaje: `[PIN VERIFICADO] El técnico confirmó presencialmente el PIN de seguridad del titular para la Orden #${idServicio}.`,
+              })
+            : Promise.resolve(),
+        ]);
+      } catch (err) {
+        console.warn("Aviso actualizando PIN en Supabase:", err);
+      }
 
       if (!yaEstabaVerificado) {
         mockStore.mensajes_chat.push({
@@ -298,6 +336,20 @@ export async function PATCH(
         }
       }
 
+      // Persistir evidencias en Supabase
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("servicios")
+          .update({
+            evidencias: servicioRaw.evidencias as any,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id_service", idServicio);
+      } catch (err) {
+        console.warn("Aviso actualizando evidencias en Supabase:", err);
+      }
+
       const payload = serializeOrderLivePayload(idServicio);
       return NextResponse.json(payload ? sanitizeForRole(payload, role) : null);
     }
@@ -314,6 +366,20 @@ export async function PATCH(
         respaldo_confirmado: Boolean(body.respaldo_confirmado),
         acepto_terminos: prev?.acepto_terminos ?? true,
       };
+
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("servicios")
+          .update({
+            checklist_recepcion: servicioRaw.checklist_recepcion as any,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id_service", idServicio);
+      } catch (err) {
+        console.warn("Aviso actualizando checklist en Supabase:", err);
+      }
+
       const payload = serializeOrderLivePayload(idServicio);
       return NextResponse.json(payload ? sanitizeForRole(payload, role) : null);
     }

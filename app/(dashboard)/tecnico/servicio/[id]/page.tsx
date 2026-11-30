@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { notFound, redirect } from "next/navigation";
 import { mockStore } from "@/lib/mock-data";
 import { serializeOrderLivePayload } from "@/lib/order-serializer";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import TecnicoOrderDetailClient from "@/components/dashboard/TecnicoOrderDetailClient";
 
 export const dynamic = "force-dynamic";
@@ -26,7 +27,13 @@ export default async function TecnicoOrdenDetallePage({
   }
 
   const techId = parseInt(user.id, 10);
-  const raw = mockStore.servicios.find((s) => s.id_service === idServicio);
+  let raw = mockStore.servicios.find((s) => s.id_service === idServicio);
+
+  if (!raw || raw.id_tecnico !== techId) {
+    await syncStoreWithSupabase(true);
+    raw = mockStore.servicios.find((s) => s.id_service === idServicio);
+  }
+
   if (!raw || raw.id_tecnico !== techId) {
     notFound();
   }

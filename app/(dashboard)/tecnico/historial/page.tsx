@@ -7,6 +7,7 @@ import {
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import TecnicoHistorialClient, {
   type TecnicoHistorialItem,
 } from "@/components/dashboard/TecnicoHistorialClient";
@@ -14,6 +15,7 @@ import TecnicoHistorialClient, {
 export const dynamic = "force-dynamic";
 
 export default async function HistorialReparacionesTecnicoPage() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id: string; role: string } | undefined;
 

@@ -8,6 +8,8 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { getServiceSupabase } from "@/lib/supabase";
 import TecnicoDashboardClient, {
   type TecnicoActionResult,
   type TecnicoOrderItem,
@@ -60,6 +62,8 @@ function mapOrder(s: ReturnType<typeof getFullServicios>[number]): TecnicoOrderI
 }
 
 export default async function TecnicoDashboard() {
+  await syncStoreWithSupabase();
+
   const talleres = getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as
@@ -82,19 +86,14 @@ export default async function TecnicoDashboard() {
   const tallerActual =
     talleres.find((t) => t.id_taller === tecnicoActual.id_taller) || null;
 
+  // Aislamiento estricto: El técnico solo ve las órdenes que su taller le ha asignado directamente
   const todosServicios = getFullServicios();
   const servicios: TecnicoOrderItem[] = todosServicios
     .filter((s) => s.id_tecnico === techId)
     .map(mapOrder);
 
-  // Cola abierta de la propia sucursal (órdenes sin técnico que puede tomar en 1 clic)
-  const colaTaller: TecnicoOrderItem[] = todosServicios
-    .filter((s) => {
-      if (s.id_taller !== tecnicoActual.id_taller || s.id_tecnico !== null) return false;
-      const st = (s.historial_estados[0]?.estado || "RECIBIDO").toUpperCase();
-      return st !== "CANCELADO" && st !== "FINALIZADO" && st !== "COMPLETADO";
-    })
-    .map(mapOrder);
+  // Cola vacía para cumplir la regla RBAC de que únicamente el Taller asigna casos
+  const colaTaller: TecnicoOrderItem[] = [];
 
   async function actualizarEstado(formData: FormData): Promise<TecnicoActionResult> {
     "use server";
@@ -169,6 +168,25 @@ export default async function TecnicoDashboard() {
       costo: costoNum,
       diagnostico: diagnosticoVal,
     });
+
+    // Persistir de inmediato en Supabase
+    try {
+      const sb = getServiceSupabase();
+      await Promise.all([
+        sb.from("historial_estados").insert({
+          id_servicio,
+          estado: nuevo_estado,
+          nota: diagnosticoVal || `Transición a ${nuevo_estado} por especialista.`,
+        }),
+        sb.from("servicios").update({
+          costo_total: costoNum || servicio.costo_total,
+          diagnostico_tecnico: diagnosticoVal || servicio.diagnostico_tecnico,
+          updated_at: new Date().toISOString(),
+        }).eq("id_service", id_servicio),
+      ]);
+    } catch (err) {
+      console.warn("Aviso actualizando estado técnico en Supabase:", err);
+    }
 
     revalidatePath("/tecnico");
     revalidatePath("/tecnico/agenda");

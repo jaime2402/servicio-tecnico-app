@@ -9,10 +9,13 @@ import {
   getSolicitudesRefaccionesByTaller,
   mockStore,
 } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  await syncStoreWithSupabase();
   getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
@@ -115,13 +118,31 @@ export async function POST(request: Request) {
       });
       srv.cotizacion_desglose = desglose;
 
+      const notaMsg = `[REFACCIÓN RESERVADA] ${tecnico.nom_1} ${tecnico.apellido_1} reservó ${cantidad}× ${ref.nombre} (${ref.sku}) desde almacén local (${ref.ubicacion_estante}).`;
+
       mockStore.mensajes_chat.push({
         id_mensaje: getNextId(mockStore.mensajes_chat, (m) => m.id_mensaje),
         id_servicio: srv.id_service,
         remitente_tipo: "SISTEMA",
-        mensaje: `[REFACCIÓN RESERVADA] ${tecnico.nom_1} ${tecnico.apellido_1} reservó ${cantidad}× ${ref.nombre} (${ref.sku}) desde almacén local (${ref.ubicacion_estante}).`,
+        mensaje: notaMsg,
         fecha_envio: new Date(),
       });
+
+      // Persistir stock y desglose en Supabase
+      try {
+        const sb = getServiceSupabase();
+        await Promise.all([
+          sb.from("refacciones_taller").update({ stock: ref.stock }).eq("id_refaccion", ref.id_refaccion),
+          sb.from("servicios").update({ cotizacion_desglose: desglose as any }).eq("id_service", srv.id_service),
+          sb.from("mensajes_chat").insert({
+            id_servicio: srv.id_service,
+            remitente_tipo: "SISTEMA",
+            mensaje: notaMsg,
+          }),
+        ]);
+      } catch (dbErr) {
+        console.warn("Aviso actualizando stock en Supabase:", dbErr);
+      }
 
       return NextResponse.json({
         success: true,
@@ -170,6 +191,31 @@ export async function POST(request: Request) {
         creada_en: new Date(),
       };
       mockStore.solicitudes_refacciones.push(nueva);
+
+      // Persistir solicitud de refacción especial en Supabase
+      try {
+        const sb = getServiceSupabase();
+        const { data: dbSol } = await sb
+          .from("solicitudes_refacciones")
+          .insert({
+            id_taller: nueva.id_taller,
+            id_tecnico: nueva.id_tecnico,
+            id_refaccion: nueva.id_refaccion,
+            nombre_pieza: nueva.nombre_pieza,
+            cantidad: nueva.cantidad,
+            id_servicio: nueva.id_servicio,
+            nota: nueva.nota,
+            estado: "PENDIENTE",
+          })
+          .select("id_solicitud_ref")
+          .maybeSingle();
+
+        if (dbSol?.id_solicitud_ref) {
+          nueva.id_solicitud_ref = dbSol.id_solicitud_ref;
+        }
+      } catch (dbErr) {
+        console.warn("Aviso guardando solicitud de refacción en Supabase:", dbErr);
+      }
 
       return NextResponse.json(
         {

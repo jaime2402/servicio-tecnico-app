@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getFullServicios, getFullTalleres, mockStore } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import TecnicoAgendaClient, {
   type AgendaEntryItem,
 } from "@/components/dashboard/TecnicoAgendaClient";
@@ -28,6 +29,8 @@ function addDaysYmd(baseYmd: string, offsetDays: number): string {
 }
 
 export default async function TecnicoAgendaPage() {
+  await syncStoreWithSupabase();
+
   const talleres = getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
