@@ -273,20 +273,13 @@ export default function NosotrosLandingClient() {
                   style={{ display: "inline-block", borderRadius: 12 }}
                 >
                   <Link
-                    href="/login?demo=cliente"
+                    href="/login"
                     className="inline-flex items-center justify-center h-12 px-6 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/95 transition-colors gap-2"
                   >
                     Solicitar reparación
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </Link>
                 </BorderBeam>
-
-                <Link
-                  href="/login?demo=admin"
-                  className="inline-flex items-center justify-center h-12 px-5 rounded-xl border border-border bg-card text-foreground font-semibold text-sm hover:bg-muted transition-colors gap-2"
-                >
-                  Ver demo administrativa
-                </Link>
               </div>
 
               {/* Barra de indicadores operativos */}

@@ -474,20 +474,13 @@ export default function TecnicoVinculacionGateClient({
               <label htmlFor="gate-invite-code" className="text-xs font-semibold text-foreground">
                 Código de invitación del taller
               </label>
-              <button
-                type="button"
-                onClick={() => setInviteCode("LFX-TECHFIX-26")}
-                className="font-mono text-[10px] text-primary hover:underline cursor-pointer"
-              >
-                Demo: LFX-TECHFIX-26
-              </button>
             </div>
             <input
               id="gate-invite-code"
               type="text"
               value={inviteCode}
               onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-              placeholder="Ej. LFX-TECHFIX-26"
+              placeholder="Ej. LFX-XXXX-XX"
               className="w-full h-11 rounded-xl border border-input bg-background px-3.5 font-mono text-sm uppercase text-foreground outline-none focus:border-primary focus:ring-3 focus:ring-primary/15"
             />
           </div>

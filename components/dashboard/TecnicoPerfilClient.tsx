@@ -836,7 +836,7 @@ export default function TecnicoPerfilClient({
                         type="text"
                         value={inviteCode}
                         onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                        placeholder="Ej. LFX-TECHFIX-26"
+                        placeholder="Ej. LFX-XXXX-XX"
                         className="w-full h-11 rounded-xl border border-input bg-background px-3.5 font-mono text-sm uppercase text-foreground outline-none focus:border-primary"
                       />
                     </div>

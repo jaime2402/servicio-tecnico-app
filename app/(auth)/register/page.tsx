@@ -196,11 +196,27 @@ export default function RegisterPage() {
 
       try {
         const res = await fetch(
-          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&addressdetails=1`
         );
         if (res.ok) {
           const data = await res.json();
-          if (data?.display_name) setDireccionAutomatica(data.display_name);
+          if (data?.address) {
+            const a = data.address;
+            const calle = [a.road || a.pedestrian || a.street || a.building, a.house_number].filter(Boolean).join(" ");
+            const colonia = a.suburb || a.neighbourhood || a.residential || a.quarter || "";
+            const ciudad = a.city || a.town || a.municipality || a.county || "";
+            const cp = a.postcode ? `CP ${a.postcode}` : "";
+            const estado = a.state || "";
+
+            const parts = [calle, colonia ? `Col. ${colonia}` : "", ciudad, cp, estado].filter(Boolean);
+            if (parts.length > 0) {
+              setDireccionAutomatica(parts.join(", "));
+            } else if (data.display_name) {
+              setDireccionAutomatica(data.display_name);
+            }
+          } else if (data?.display_name) {
+            setDireccionAutomatica(data.display_name);
+          }
         }
       } catch {
         // Conserva etiqueta GPS
@@ -209,13 +225,25 @@ export default function RegisterPage() {
       }
     };
 
-    // Refina la lectura hasta lograr < 60m o un máximo de 4.5s (evita quedarse con caché viejo de IP)
+    // Intentar lectura rápida inmediata
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        bestPos = pos;
+        if (pos.coords.accuracy <= 50) {
+          void finalize(pos);
+        }
+      },
+      () => {},
+      { enableHighAccuracy: true, timeout: 4000, maximumAge: 0 }
+    );
+
+    // Refina la lectura con watchPosition
     watchId = navigator.geolocation.watchPosition(
       (pos) => {
         if (!bestPos || pos.coords.accuracy < bestPos.coords.accuracy) {
           bestPos = pos;
         }
-        if (pos.coords.accuracy <= 60) {
+        if (pos.coords.accuracy <= 40) {
           void finalize(pos);
         }
       },
@@ -227,7 +255,7 @@ export default function RegisterPage() {
         if (err.code === err.PERMISSION_DENIED) {
           void finalize(
             null,
-            "Permiso de ubicación bloqueado. Busca tu calle en el buscador del mapa o toca tu punto exacto."
+            "Permiso de ubicación bloqueado. Por favor autoriza el acceso a la ubicación en tu navegador o selecciona tu local directamente en el mapa."
           );
         }
       },
@@ -249,7 +277,7 @@ export default function RegisterPage() {
 
     const codigoInv = String(data.codigo_invitacion || "").trim();
     if (role === "TECNICO" && linkMode === "CODIGO" && !codigoInv) {
-      setError("Ingresa el código de invitación del taller (ej. LFX-TECHFIX-26).");
+      setError("Ingresa el código de invitación proporcionado por tu taller.");
       setLoading(false);
       return;
     }
@@ -1000,15 +1028,12 @@ export default function RegisterPage() {
                   ) : (
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-semibold text-foreground">Código del taller *</span>
-                        <span className="font-mono text-[10px] text-primary">
-                          Demo: LFX-TECHFIX-26
-                        </span>
+                        <span className="font-semibold text-foreground">Código de invitación del taller *</span>
                       </div>
                       <input
                         name="codigo_invitacion"
                         required
-                        placeholder="LFX-TECHFIX-26"
+                        placeholder="Ingresa el código (ej. LFX-TAL-...)"
                         className={cn(inputCls, "font-mono uppercase")}
                       />
                     </div>

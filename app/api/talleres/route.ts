@@ -5,6 +5,7 @@ import {
   getNextId,
   mockStore,
 } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export async function POST(req: Request) {
   try {
@@ -120,6 +121,52 @@ export async function POST(req: Request) {
     };
     mockStore.talleres.push(nuevoTaller);
 
+    // Persistir directamente en base de datos Supabase
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbDir } = await sb
+        .from("direcciones")
+        .insert({
+          calle_numero: nuevaDireccion.calle_numero,
+          coordenadas_gps: nuevaDireccion.coordenadas_gps,
+        })
+        .select("id_direccion")
+        .single();
+
+      const finalDirId = dbDir?.id_direccion || nuevaDireccion.id_direccion;
+      const { data: dbTaller } = await sb
+        .from("talleres")
+        .insert({
+          razon_social: nuevoTaller.razon_social,
+          rfc: nuevoTaller.rfc,
+          documentos_validos: true,
+          id_direccion: finalDirId,
+          telefono: nuevoTaller.telefono,
+          horario: nuevoTaller.horario,
+          especialidades: nuevoTaller.especialidades,
+          servicio_domicilio: nuevoTaller.servicio_domicilio,
+          abierto: true,
+          email_dueno: nuevoTaller.email_dueno,
+          password_dueno: nuevoTaller.password_dueno,
+          nombre_dueno: nuevoTaller.nombre_dueno,
+          codigo_invitacion: nuevoTaller.codigo_invitacion,
+        })
+        .select()
+        .single();
+
+      if (dbTaller?.id_taller) {
+        nuevoTaller.id_taller = dbTaller.id_taller;
+        await sb.from("suscripciones_taller").insert({
+          id_taller: dbTaller.id_taller,
+          plan: "FREE",
+          estado: "CANCELADA",
+          precio_mensual: 0,
+        });
+      }
+    } catch (dbErr) {
+      console.warn("Aviso guardando taller en Supabase:", dbErr);
+    }
+
     return NextResponse.json(
       {
         message: "Taller creado exitosamente",
@@ -135,10 +182,21 @@ export async function POST(req: Request) {
 
 export async function GET() {
   try {
-    const talleres = getFullTalleres();
-    return NextResponse.json(talleres);
+    const sb = getServiceSupabase();
+    const { data: dbTalleres, error } = await sb
+      .from("talleres")
+      .select("*, direcciones(*)")
+      .eq("abierto", true)
+      .order("rating_promedio_calculado", { ascending: false });
+
+    if (error || !dbTalleres || dbTalleres.length === 0) {
+      const talleres = getFullTalleres().filter((t) => t.abierto ?? true);
+      return NextResponse.json(talleres);
+    }
+    return NextResponse.json(dbTalleres);
   } catch (error) {
     console.error("Error al cargar talleres:", error);
-    return NextResponse.json({ error: "Error al cargar los talleres" }, { status: 500 });
+    const talleres = getFullTalleres().filter((t) => t.abierto ?? true);
+    return NextResponse.json(talleres);
   }
 }

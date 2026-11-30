@@ -27,41 +27,6 @@ import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { cn } from "@/lib/utils";
 
-const DEMO_ACCOUNTS = [
-  {
-    id: "admin",
-    label: "Admin HQ",
-    hint: "Despacho, MRR y soporte",
-    email: "admin@linkfix.com",
-    password: "123456",
-    icon: ShieldCheck,
-  },
-  {
-    id: "taller",
-    label: "Taller",
-    hint: "Anuncios, agenda y stock",
-    email: "taller@linkfix.com",
-    password: "123456",
-    icon: Store,
-  },
-  {
-    id: "tecnico",
-    label: "Técnico",
-    hint: "Ruta, banco y comisiones",
-    email: "tecnico@linkfix.com",
-    password: "123456",
-    icon: Wrench,
-  },
-  {
-    id: "cliente",
-    label: "Cliente",
-    hint: "Promos, órdenes y QR",
-    email: "cliente@linkfix.com",
-    password: "123456",
-    icon: User,
-  },
-] as const;
-
 type ShowcasePerspective = "CLIENTE" | "TECNICO" | "TALLER";
 
 const SHOWCASE_SLIDES: Record<
@@ -139,29 +104,21 @@ export default function LoginPage() {
     rawCb && rawCb.startsWith("/") && !rawCb.startsWith("//") && !rawCb.startsWith("/login")
       ? rawCb
       : null;
-  const demoAcc = DEMO_ACCOUNTS.find((acc) => acc.id === urlParams.get("demo"));
 
-  const [emailInput, setEmailInput] = useState<string | null>(null);
-  const [passwordInput, setPasswordInput] = useState<string | null>(null);
-  const email = emailInput ?? demoAcc?.email ?? "";
-  const password = passwordInput ?? demoAcc?.password ?? "";
-  const setEmail = (val: string) => setEmailInput(val);
-  const setPassword = (val: string) => setPasswordInput(val);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
 
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const [loadingTarget, setLoadingTarget] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [perspective, setPerspective] = useState<ShowcasePerspective>("CLIENTE");
 
   const performSignIn = async (
     targetEmail: string,
-    targetPassword: string,
-    sourceId = "form"
+    targetPassword: string
   ) => {
     setError("");
     setLoading(true);
-    setLoadingTarget(sourceId);
 
     try {
       const result = await signIn("credentials", {
@@ -173,7 +130,6 @@ export default function LoginPage() {
       if (result?.error) {
         setError("Credenciales incorrectas. Verifica tu correo y contraseña.");
         setLoading(false);
-        setLoadingTarget(null);
         return;
       }
 
@@ -197,19 +153,12 @@ export default function LoginPage() {
     } catch {
       setError("Error de conexión con el servidor.");
       setLoading(false);
-      setLoadingTarget(null);
     }
   };
 
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    await performSignIn(email, password, "form");
-  };
-
-  const handleQuickDemo = async (acc: (typeof DEMO_ACCOUNTS)[number]) => {
-    setEmail(acc.email);
-    setPassword(acc.password);
-    await performSignIn(acc.email, acc.password, acc.id);
+    await performSignIn(email, password);
   };
 
   const slide = SHOWCASE_SLIDES[perspective];
@@ -364,7 +313,7 @@ export default function LoginPage() {
               disabled={loading}
               className="w-full h-11 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground font-semibold text-sm shadow-xs transition-all cursor-pointer"
             >
-              {loading && loadingTarget === "form" ? (
+              {loading ? (
                 <span className="flex items-center justify-center gap-2">
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   Verificando acceso...
@@ -377,76 +326,6 @@ export default function LoginPage() {
               )}
             </Button>
           </form>
-
-          {/* Divisor limpio hacia acceso demo */}
-          <div className="relative py-1">
-            <div className="absolute inset-0 flex items-center" aria-hidden="true">
-              <div className="w-full border-t border-border" />
-            </div>
-            <div className="relative flex justify-center">
-              <span className="bg-background px-3 font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
-                O explora con 1 clic (Demo)
-              </span>
-            </div>
-          </div>
-
-          {/* Tarjetas limpias de acceso demo por rol */}
-          <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              {DEMO_ACCOUNTS.map((acc) => {
-                const Icon = acc.icon;
-                const isThisLoading = loading && loadingTarget === acc.id;
-                return (
-                  <button
-                    key={acc.id}
-                    type="button"
-                    disabled={loading}
-                    onClick={() => handleQuickDemo(acc)}
-                    className="group flex items-center gap-2.5 rounded-xl border border-border bg-card hover:border-primary/45 hover:bg-muted/40 px-3 py-2.5 text-left transition-all cursor-pointer disabled:opacity-50"
-                  >
-                    <span className="size-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
-                      {isThisLoading ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                      )}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-xs font-bold text-foreground leading-tight">
-                        {acc.label}
-                      </span>
-                      <span className="block text-[10.5px] text-muted-foreground truncate mt-0.5">
-                        {acc.hint}
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <button
-              type="button"
-              disabled={loading}
-              onClick={() => {
-                setEmail("miguel@linkfix.com");
-                setPassword("123456");
-                void performSignIn("miguel@linkfix.com", "123456", "miguel");
-              }}
-              className="w-full flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-muted/35 hover:bg-muted/70 px-3.5 py-2 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <span className="inline-flex items-center gap-2 truncate">
-                <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" aria-hidden="true" />
-                <span className="truncate">
-                  Probar flujo de <strong className="font-semibold text-foreground">técnico en espera</strong> (Miguel V.)
-                </span>
-              </span>
-              {loading && loadingTarget === "miguel" ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-primary shrink-0" />
-              ) : (
-                <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              )}
-            </button>
-          </div>
         </main>
 
         {/* Footer equilibrado */}

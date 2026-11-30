@@ -6,6 +6,7 @@ import {
   MapContainer,
   Marker,
   TileLayer,
+  ZoomControl,
   useMap,
   useMapEvents,
 } from "react-leaflet";
@@ -121,11 +122,22 @@ function MapController({
 async function reverseGeocode(lat: number, lng: number): Promise<string | null> {
   try {
     const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&addressdetails=1`
     );
     if (!res.ok) return null;
     const data = await res.json();
-    return typeof data?.display_name === "string" ? data.display_name : null;
+    if (!data?.address) {
+      return typeof data?.display_name === "string" ? data.display_name : null;
+    }
+    const a = data.address;
+    const calle = [a.road || a.pedestrian || a.street || a.building, a.house_number].filter(Boolean).join(" ");
+    const colonia = a.suburb || a.neighbourhood || a.residential || a.quarter || "";
+    const ciudad = a.city || a.town || a.municipality || a.county || "";
+    const cp = a.postcode ? `CP ${a.postcode}` : "";
+    const estado = a.state || "";
+
+    const parts = [calle, colonia ? `Col. ${colonia}` : "", ciudad, cp, estado].filter(Boolean);
+    return parts.length > 0 ? parts.join(", ") : (data.display_name || null);
   } catch {
     return null;
   }
@@ -409,7 +421,13 @@ export default function MapaSelector({
         </div>
       </div>
 
-      <MapContainer center={[17.9895, -92.9475]} zoom={14} className="h-full w-full">
+      <MapContainer
+        center={[17.9895, -92.9475]}
+        zoom={14}
+        zoomControl={false}
+        className="h-full w-full"
+      >
+        <ZoomControl position="bottomright" />
         <TileLayer
           key={activeTile.url}
           url={activeTile.url}
