@@ -7,6 +7,7 @@ import {
   getFullTecnicos,
   mockStore,
 } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import TallerDashboardClient, {
   type TallerOrderRow,
   type TallerTechOption,
@@ -15,6 +16,7 @@ import TallerDashboardClient, {
 export const dynamic = "force-dynamic";
 
 export default async function TallerDashboardPage() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id || user.role !== "TALLER") {

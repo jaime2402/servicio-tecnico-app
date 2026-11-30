@@ -581,6 +581,7 @@ export default function TallerAnunciosClient({
               files={uploadedCover}
               onChange={setUploadedCover}
               maxFiles={1}
+              bucket="anuncios"
               onError={(t, d) => toast.error(t, d)}
               label="Imagen promocional del anuncio (o elige una portada rápida abajo)"
             />

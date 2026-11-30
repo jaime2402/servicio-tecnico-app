@@ -30,6 +30,8 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
       historialRes,
       mensajesRes,
       solicitudesRefRes,
+      suscripcionesRes,
+      vinculacionesRes,
     ] = await Promise.all([
       sb.from("talleres").select("*"),
       sb.from("tecnicos").select("*"),
@@ -42,6 +44,8 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
       sb.from("historial_estados").select("*"),
       sb.from("mensajes_chat").select("*"),
       sb.from("solicitudes_refacciones").select("*"),
+      sb.from("suscripciones_taller").select("*"),
+      sb.from("solicitudes_vinculacion_taller").select("*"),
     ]);
 
     // 1. Talleres
@@ -221,6 +225,58 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
         nota: sr.nota,
         estado: sr.estado || "PENDIENTE",
         creada_en: new Date(sr.creada_en || Date.now()),
+      }));
+    }
+
+    // 11. Anuncios de taller
+    if (anunciosRes.data && anunciosRes.data.length > 0) {
+      mockStore.anuncios = anunciosRes.data.map((ad: any) => ({
+        id_anuncio: ad.id_anuncio,
+        id_taller: ad.id_taller,
+        titulo: ad.titulo,
+        descripcion: ad.descripcion || "",
+        etiqueta_promo: ad.etiqueta_promo || "OFERTA",
+        categoria: (ad.categoria as any) || "General",
+        imagen_url: ad.imagen_url || "/images/nosotros/tecnico_reparando.png",
+        resena_destacada_id: ad.resena_destacada_id,
+        vigencia_hasta: new Date(ad.vigencia_hasta || Date.now() + 15 * 86400000),
+        activo: Boolean(ad.activo),
+        vistas: Number(ad.vistas || 0),
+        clics: Number(ad.clics || 0),
+        solicitudes: Number(ad.solicitudes || 0),
+        creado_en: new Date(ad.created_at || Date.now()),
+      }));
+    }
+
+    // 12. Suscripciones de talleres
+    if (suscripcionesRes.data && suscripcionesRes.data.length > 0) {
+      for (const s of suscripcionesRes.data) {
+        const taller = mockStore.talleres.find((t) => t.id_taller === s.id_taller);
+        if (taller) {
+          taller.suscripcion = {
+            plan: s.plan || "FREE",
+            estado: s.estado || "ACTIVA",
+            precio_mensual: Number(s.precio_mensual || 0),
+            periodo: s.periodo || "MENSUAL",
+            fecha_inicio: s.fecha_inicio ? new Date(s.fecha_inicio) : null,
+            fecha_fin: s.fecha_fin ? new Date(s.fecha_fin) : null,
+            renovacion_auto: Boolean(s.renovacion_auto),
+          };
+        }
+      }
+    }
+
+    // 13. Solicitudes de vinculación de técnicos
+    if (vinculacionesRes.data && vinculacionesRes.data.length > 0) {
+      mockStore.solicitudes_tecnicos = vinculacionesRes.data.map((sv: any) => ({
+        id_solicitud: sv.id_solicitud,
+        id_tecnico: sv.id_tecnico,
+        id_taller: sv.id_taller,
+        mensaje: sv.mensaje || "",
+        estado: sv.estado || "PENDIENTE",
+        creada_en: new Date(sv.creada_en || Date.now()),
+        respondida_en: sv.respondida_en ? new Date(sv.respondida_en) : null,
+        motivo_respuesta: sv.motivo_respuesta || null,
       }));
     }
 

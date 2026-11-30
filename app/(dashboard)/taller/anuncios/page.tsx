@@ -7,6 +7,7 @@ import {
   isTallerSuscripcionActiva,
   mockStore,
 } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import TallerAnunciosClient, {
   type TallerAdManageItem,
   type TallerReviewOption,
@@ -15,6 +16,7 @@ import TallerAnunciosClient, {
 export const dynamic = "force-dynamic";
 
 export default async function TallerAnunciosPage() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id || user.role !== "TALLER") {

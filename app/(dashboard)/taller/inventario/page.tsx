@@ -6,11 +6,13 @@ import {
   getRefaccionesByTaller,
   getSolicitudesRefaccionesByTaller,
 } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import TallerInventarioClient from "@/components/dashboard/TallerInventarioClient";
 
 export const dynamic = "force-dynamic";
 
 export default async function TallerInventarioPage() {
+  await syncStoreWithSupabase();
   const talleres = getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;

@@ -10,10 +10,13 @@ import {
   mockStore,
   registrarCambioEstadoServicio,
 } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  await syncStoreWithSupabase();
   getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
@@ -94,13 +97,32 @@ export async function PATCH(request: Request) {
         );
       }
 
+      const notaAsignacion = `${tec.nom_1} ${tec.apellido_1} fue asignado desde ${taller.razon_social}.`;
       registrarCambioEstadoServicio({
         idServicio,
         nuevoEstado: "TÉCNICO ASIGNADO",
         actor: "ADMIN",
         idTecnico,
-        notaPersonalizada: `${tec.nom_1} ${tec.apellido_1} fue asignado desde ${taller.razon_social}.`,
+        notaPersonalizada: notaAsignacion,
       });
+
+      // Persistir asignación en Supabase
+      try {
+        const sb = getServiceSupabase();
+        await Promise.all([
+          sb.from("servicios").update({
+            id_tecnico: idTecnico,
+            updated_at: new Date().toISOString(),
+          }).eq("id_service", idServicio),
+          sb.from("historial_estados").insert({
+            id_servicio: idServicio,
+            estado: "TÉCNICO ASIGNADO",
+            nota: notaAsignacion,
+          }),
+        ]);
+      } catch (err) {
+        console.warn("Aviso guardando asignación técnica en Supabase:", err);
+      }
 
       return NextResponse.json({
         success: true,
@@ -128,6 +150,22 @@ export async function PATCH(request: Request) {
         sol.respondida_en = new Date();
         sol.motivo_respuesta = motivoRespuesta || `Bienvenido al equipo de ${taller.razon_social}.`;
         tec.id_taller = tallerId;
+
+        // Persistir aprobación en Supabase
+        try {
+          const sb = getServiceSupabase();
+          await Promise.all([
+            sb.from("tecnicos").update({ id_taller: tallerId }).eq("id_tecnico", tec.id_tecnico),
+            sb.from("solicitudes_vinculacion_taller").update({
+              estado: "APROBADA",
+              respondida_en: new Date().toISOString(),
+              motivo_respuesta: sol.motivo_respuesta,
+            }).eq("id_solicitud", idSolicitud),
+          ]);
+        } catch (err) {
+          console.warn("Aviso aprobando vinculación en Supabase:", err);
+        }
+
         // Cerrar cualquier otra solicitud pendiente del mismo técnico en otras sucursales
         for (const other of mockStore.solicitudes_tecnicos || []) {
           if (
@@ -150,6 +188,19 @@ export async function PATCH(request: Request) {
         sol.respondida_en = new Date();
         sol.motivo_respuesta =
           motivoRespuesta || "Por el momento no contamos con vacantes disponibles en esta sucursal.";
+
+        // Persistir rechazo en Supabase
+        try {
+          const sb = getServiceSupabase();
+          await sb.from("solicitudes_vinculacion_taller").update({
+            estado: "RECHAZADA",
+            respondida_en: new Date().toISOString(),
+            motivo_respuesta: sol.motivo_respuesta,
+          }).eq("id_solicitud", idSolicitud);
+        } catch (err) {
+          console.warn("Aviso rechazando vinculación en Supabase:", err);
+        }
+
         return NextResponse.json({
           success: true,
           message: `Solicitud de ${tec.nom_1} ${tec.apellido_1} rechazada.`,
@@ -180,6 +231,29 @@ export async function PATCH(request: Request) {
           ref.stock += solRef.cantidad;
         }
       }
+
+      // Persistir resolución en Supabase
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("solicitudes_refacciones")
+          .update({ estado: nuevoEstado })
+          .eq("id_solicitud_ref", idSolRef);
+        if (nuevoEstado === "RECIBIDA" && prevEstado !== "RECIBIDA" && solRef.id_refaccion) {
+          const ref = (mockStore.refacciones_taller || []).find(
+            (item) => item.id_refaccion === solRef.id_refaccion && item.id_taller === tallerId
+          );
+          if (ref) {
+            await sb
+              .from("refacciones_taller")
+              .update({ stock: ref.stock })
+              .eq("id_refaccion", solRef.id_refaccion);
+          }
+        }
+      } catch (err) {
+        console.warn("Aviso actualizando solicitud refacción en Supabase:", err);
+      }
+
       return NextResponse.json({
         success: true,
         message:
@@ -234,6 +308,29 @@ export async function PATCH(request: Request) {
       };
       mockStore.tecnicos.push(nuevoTec);
 
+      // Persistir técnico en Supabase
+      try {
+        const sb = getServiceSupabase();
+        const { data: dbTec } = await sb
+          .from("tecnicos")
+          .insert({
+            id_taller: tallerId,
+            nom_1: nom1,
+            apellido_1: ap1,
+            email,
+            password_hash: nuevoTec.password,
+            telefono: telefono || null,
+            disponible: true,
+          })
+          .select()
+          .single();
+        if (dbTec?.id_tecnico) {
+          nuevoTec.id_tecnico = dbTec.id_tecnico;
+        }
+      } catch (err) {
+        console.warn("Aviso registrando técnico en Supabase:", err);
+      }
+
       return NextResponse.json(
         {
           success: true,
@@ -253,6 +350,14 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: "Técnico no pertenece a tu taller." }, { status: 404 });
       }
       tec.id_taller = null;
+
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("tecnicos").update({ id_taller: null }).eq("id_tecnico", idTecnico);
+      } catch (err) {
+        console.warn("Aviso desvinculando técnico en Supabase:", err);
+      }
+
       return NextResponse.json({
         success: true,
         message: `${tec.nom_1} ${tec.apellido_1} fue desvinculado de tu taller.`,
@@ -267,6 +372,14 @@ export async function PATCH(request: Request) {
           .slice(0, 6) || "TALLER";
       const suffix = String(Math.floor(1000 + Math.random() * 9000));
       taller.codigo_invitacion = `LFX-${prefix}-${suffix}`;
+
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("talleres").update({ codigo_invitacion: taller.codigo_invitacion }).eq("id_taller", tallerId);
+      } catch (err) {
+        console.warn("Aviso actualizando código invitación en Supabase:", err);
+      }
+
       return NextResponse.json({
         success: true,
         codigo_invitacion: taller.codigo_invitacion,
@@ -296,6 +409,22 @@ export async function PATCH(request: Request) {
       if (typeof body.direccion === "string" && body.direccion.trim().length >= 5 && taller.id_direccion) {
         const dir = mockStore.direcciones.find((d) => d.id_direccion === taller.id_direccion);
         if (dir) dir.calle_numero = body.direccion.trim();
+      }
+
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("talleres").update({
+          razon_social: taller.razon_social,
+          telefono: taller.telefono,
+          horario: taller.horario,
+          tiempo_espera: taller.tiempo_espera,
+          descripcion: taller.descripcion,
+          servicio_domicilio: taller.servicio_domicilio,
+          abierto: taller.abierto,
+          especialidades: taller.especialidades,
+        }).eq("id_taller", tallerId);
+      } catch (err) {
+        console.warn("Aviso actualizando taller en Supabase:", err);
       }
 
       return NextResponse.json({

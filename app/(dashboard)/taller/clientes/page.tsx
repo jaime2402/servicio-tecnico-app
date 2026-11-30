@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getFullServicios, getFullTalleres } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import TallerClientesClient, {
   type TallerClientSummary,
 } from "@/components/dashboard/TallerClientesClient";
@@ -9,6 +10,7 @@ import TallerClientesClient, {
 export const dynamic = "force-dynamic";
 
 export default async function TallerClientesPage() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id || user.role !== "TALLER") {

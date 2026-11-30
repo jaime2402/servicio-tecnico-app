@@ -2,8 +2,24 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getFullTalleres, getNextId, mockStore } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
+
+export async function GET() {
+  await syncStoreWithSupabase();
+  getFullTalleres();
+  const session = await getServerSession(authOptions);
+  const user = session?.user as { id?: string; role?: string } | undefined;
+  if (!user?.id || user.role !== "TALLER") {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+
+  const tallerId = parseInt(user.id, 10);
+  const citas = mockStore.citas.filter((c) => c.id_taller === tallerId);
+  return NextResponse.json({ citas }, { headers: { "Cache-Control": "no-store" } });
+}
 
 export async function POST(request: Request) {
   try {
@@ -52,6 +68,33 @@ export async function POST(request: Request) {
 
     mockStore.citas.push(nuevaCita);
 
+    // Persistir cita en Supabase
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbCita } = await sb
+        .from("citas")
+        .insert({
+          id_usuario: nuevaCita.id_usuario,
+          id_taller: tallerId,
+          modalidad: nuevaCita.modalidad,
+          dispositivo: nuevaCita.dispositivo,
+          falla: nuevaCita.falla,
+          fecha: nuevaCita.fecha,
+          hora: nuevaCita.hora,
+          estimado_min: nuevaCita.estimado_min,
+          estimado_max: nuevaCita.estimado_max,
+          estado: nuevaCita.estado,
+          codigo: nuevaCita.codigo,
+        })
+        .select()
+        .single();
+      if (dbCita?.id_cita) {
+        nuevaCita.id_cita = dbCita.id_cita;
+      }
+    } catch (err) {
+      console.warn("Aviso guardando cita en Supabase:", err);
+    }
+
     return NextResponse.json(
       {
         success: true,
@@ -91,6 +134,18 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: "Estado de cita inválido." }, { status: 400 });
       }
       cita.estado = estado;
+
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("citas")
+          .update({ estado })
+          .eq("id_cita", idCita)
+          .eq("id_taller", tallerId);
+      } catch (err) {
+        console.warn("Aviso actualizando cita en Supabase:", err);
+      }
+
       return NextResponse.json({
         success: true,
         cita,

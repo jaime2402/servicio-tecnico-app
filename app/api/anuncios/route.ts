@@ -11,6 +11,7 @@ import {
   type AnuncioTaller,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,7 @@ const ALLOWED_CATEGORIES: AnuncioTaller["categoria"][] = [
 ];
 
 export async function GET() {
+  await syncStoreWithSupabase();
   getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
@@ -269,6 +271,14 @@ export async function PATCH(request: Request) {
         }
       }
       anuncio.activo = nextActivo;
+
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("anuncios_taller").update({ activo: nextActivo }).eq("id_anuncio", idAnuncio);
+      } catch (err) {
+        console.warn("Aviso actualizando anuncio en Supabase:", err);
+      }
+
       return NextResponse.json({ success: true, anuncio });
     }
 
@@ -300,5 +310,13 @@ export async function DELETE(request: Request) {
   }
 
   mockStore.anuncios!.splice(idx, 1);
+
+  try {
+    const sb = getServiceSupabase();
+    await sb.from("anuncios_taller").delete().eq("id_anuncio", idAnuncio);
+  } catch (err) {
+    console.warn("Aviso eliminando anuncio en Supabase:", err);
+  }
+
   return NextResponse.json({ success: true });
 }

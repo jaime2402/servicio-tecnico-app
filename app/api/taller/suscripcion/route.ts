@@ -7,6 +7,8 @@ import {
   mockStore,
   type PlanTaller,
 } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +19,7 @@ const PLAN_PRICES: Record<PlanTaller, { mensual: number; anualMes: number }> = {
 };
 
 export async function GET() {
+  await syncStoreWithSupabase();
   getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
@@ -66,6 +69,19 @@ export async function PATCH(request: Request) {
         );
       }
       taller.suscripcion.renovacion_auto = Boolean(body.renovacion_auto);
+
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("suscripciones_taller")
+          .update({
+            renovacion_auto: taller.suscripcion.renovacion_auto,
+          })
+          .eq("id_taller", tallerId);
+      } catch (err) {
+        console.warn("Aviso actualizando suscripción en Supabase:", err);
+      }
+
       return NextResponse.json({
         success: true,
         suscripcion: taller.suscripcion,
@@ -86,6 +102,26 @@ export async function PATCH(request: Request) {
         fecha_fin: null,
         renovacion_auto: false,
       };
+
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("suscripciones_taller").upsert(
+          {
+            id_taller: tallerId,
+            plan: "FREE",
+            estado: "CANCELADA",
+            precio_mensual: 0,
+            periodo: "MENSUAL",
+            fecha_inicio: null,
+            fecha_fin: null,
+            renovacion_auto: false,
+          },
+          { onConflict: "id_taller" }
+        );
+      } catch (err) {
+        console.warn("Aviso cancelando suscripción en Supabase:", err);
+      }
+
       return NextResponse.json({
         success: true,
         suscripcion: taller.suscripcion,
@@ -120,6 +156,25 @@ export async function PATCH(request: Request) {
       misAds.slice(0, limit).forEach((a) => {
         a.activo = true;
       });
+    }
+
+    try {
+      const sb = getServiceSupabase();
+      await sb.from("suscripciones_taller").upsert(
+        {
+          id_taller: tallerId,
+          plan,
+          estado: "ACTIVA",
+          precio_mensual: precio,
+          periodo,
+          fecha_inicio: taller.suscripcion.fecha_inicio?.toISOString(),
+          fecha_fin: taller.suscripcion.fecha_fin?.toISOString(),
+          renovacion_auto: true,
+        },
+        { onConflict: "id_taller" }
+      );
+    } catch (err) {
+      console.warn("Aviso activando suscripción en Supabase:", err);
     }
 
     return NextResponse.json({

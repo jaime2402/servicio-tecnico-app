@@ -7,6 +7,7 @@ import {
   getFullTecnicos,
   mockStore,
 } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import TallerAgendaClient, {
   type TallerAgendaItem,
 } from "@/components/dashboard/TallerAgendaClient";
@@ -33,6 +34,7 @@ function addDaysYmd(baseYmd: string, offsetDays: number): string {
 }
 
 export default async function TallerAgendaPage() {
+  await syncStoreWithSupabase();
   const talleres = getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;

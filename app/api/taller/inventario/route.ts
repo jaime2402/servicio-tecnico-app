@@ -11,6 +11,7 @@ import {
   type RefaccionTaller,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +24,7 @@ const ALLOWED_CATS: CategoriaRefaccion[] = [
 ];
 
 export async function GET() {
+  await syncStoreWithSupabase();
   getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
@@ -205,6 +207,24 @@ export async function PATCH(request: Request) {
       if (typeof body.ubicacion_estante === "string" && body.ubicacion_estante.trim()) {
         ref.ubicacion_estante = body.ubicacion_estante.trim().slice(0, 40);
       }
+
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("refacciones_taller")
+          .update({
+            stock: ref.stock,
+            stock_minimo: ref.stock_minimo,
+            costo_unitario: ref.costo_unitario,
+            precio_sugerido: ref.precio_sugerido,
+            ubicacion_estante: ref.ubicacion_estante,
+          })
+          .eq("id_refaccion", idRef)
+          .eq("id_taller", tallerId);
+      } catch (err) {
+        console.warn("Aviso actualizando refacción en Supabase:", err);
+      }
+
       return NextResponse.json({
         success: true,
         refaccion: ref,
@@ -250,6 +270,30 @@ export async function PATCH(request: Request) {
             ubicacion_estante: "Recepción Pedidos",
           });
         }
+      }
+
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("solicitudes_refacciones")
+          .update({ estado: nuevoEstado })
+          .eq("id_solicitud_ref", idSol);
+
+        if (nuevoEstado === "RECIBIDA" && prevEstado !== "RECIBIDA") {
+          if (sol.id_refaccion) {
+            const ref = (mockStore.refacciones_taller || []).find(
+              (r) => r.id_refaccion === sol.id_refaccion && r.id_taller === tallerId
+            );
+            if (ref) {
+              await sb
+                .from("refacciones_taller")
+                .update({ stock: ref.stock })
+                .eq("id_refaccion", sol.id_refaccion);
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("Aviso resolviendo solicitud de refacción en Supabase:", err);
       }
 
       return NextResponse.json({
