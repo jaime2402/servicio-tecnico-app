@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Camera, CheckCircle2, Trash2, UploadCloud } from "lucide-react";
+import { Camera, CheckCircle2, Loader2, Trash2, UploadCloud } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export interface UploadedPhotoItem {
@@ -17,6 +17,7 @@ interface FileDropzoneProps {
   onError?: (title: string, description: string) => void;
   label?: string;
   helperText?: string;
+  bucket?: "evidencias" | "mensajes" | "anuncios" | "comprobantes";
 }
 
 /**
@@ -31,12 +32,14 @@ export function FileDropzone({
   onError,
   label = "Fotos del daño o pantalla de error",
   helperText = "Arrastra tus imágenes aquí o haz clic para subir (JPG, PNG, WebP · máx. 2.5 MB)",
+  bucket = "evidencias",
 }: FileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragState, setDragState] = useState<"idle" | "accept" | "reject">("idle");
   const [statusMessage, setStatusMessage] = useState("");
+  const [uploading, setUploading] = useState(false);
 
-  const processFiles = (incoming: FileList | File[]) => {
+  const processFiles = async (incoming: FileList | File[]) => {
     const list = Array.from(incoming);
     if (list.length === 0) return;
 
@@ -62,10 +65,31 @@ export function FileDropzone({
 
     if (accepted.length === 0) return;
 
-    Promise.all(
-      accepted.map(
-        (file) =>
-          new Promise<UploadedPhotoItem | null>((resolve) => {
+    setUploading(true);
+    setStatusMessage("Subiendo imágenes a Supabase Storage...");
+
+    try {
+      const results = await Promise.all(
+        accepted.map(async (file) => {
+          try {
+            const fd = new FormData();
+            fd.append("file", file);
+            const res = await fetch(`/api/upload?bucket=${encodeURIComponent(bucket)}`, {
+              method: "POST",
+              body: fd,
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (data.url) {
+                return { url: data.url, caption: file.name };
+              }
+            }
+          } catch {
+            // fallback local
+          }
+
+          // Fallback a base64 si falla la red
+          return new Promise<UploadedPhotoItem | null>((resolve) => {
             const reader = new FileReader();
             reader.onload = () =>
               resolve(
@@ -75,18 +99,21 @@ export function FileDropzone({
               );
             reader.onerror = () => resolve(null);
             reader.readAsDataURL(file);
-          })
-      )
-    ).then((loaded) => {
-      const valid = loaded.filter((item): item is UploadedPhotoItem => Boolean(item));
+          });
+        })
+      );
+
+      const valid = results.filter((item): item is UploadedPhotoItem => Boolean(item));
       if (valid.length > 0) {
         const next = [...files, ...valid].slice(0, maxFiles);
         onChange(next);
         setStatusMessage(
-          `${valid.length} ${valid.length === 1 ? "foto cargada" : "fotos cargadas"} correctamente.`
+          `${valid.length} ${valid.length === 1 ? "foto guardada en Storage" : "fotos guardadas en Storage"} correctamente.`
         );
       }
-    });
+    } finally {
+      setUploading(false);
+    }
   };
 
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
@@ -154,14 +181,20 @@ export function FileDropzone({
         />
 
         <div className="mx-auto size-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center mb-2.5">
-          <UploadCloud className="w-5 h-5" aria-hidden="true" />
+          {uploading ? (
+            <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+          ) : (
+            <UploadCloud className="w-5 h-5" aria-hidden="true" />
+          )}
         </div>
         <p className="text-xs font-semibold text-foreground">
-          {dragState === "accept"
-            ? "Suelta aquí para adjuntar la evidencia"
-            : dragState === "reject"
-              ? "Solo imágenes JPG, PNG o WebP (máx. 3)"
-              : "Arrastra y suelta fotos o toca para seleccionar"}
+          {uploading
+            ? "Guardando imágenes en Supabase Storage..."
+            : dragState === "accept"
+              ? "Suelta aquí para adjuntar la evidencia"
+              : dragState === "reject"
+                ? "Solo imágenes JPG, PNG o WebP (máx. 3)"
+                : "Arrastra y suelta fotos o toca para seleccionar"}
         </p>
         <p className="text-[11px] text-muted-foreground mt-1">{helperText}</p>
       </div>

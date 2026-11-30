@@ -14,8 +14,8 @@ export default async function DashboardNotFound() {
       : role === "TECNICO"
         ? "/tecnico"
         : role === "TALLER"
-          ? "/taller/anuncios"
-          : "/cliente/anuncios";
+          ? "/taller"
+          : "/cliente";
   const homeLabel =
     role === "ADMIN"
       ? "Volver al Panel de Despacho"
@@ -23,7 +23,7 @@ export default async function DashboardNotFound() {
         ? "Volver a Ruta de Servicios"
         : role === "TALLER"
           ? "Volver al Portal del Taller"
-          : "Volver a Anuncios y Promos";
+          : "Volver a Mis Reparaciones";
 
   return (
     <div className="min-h-[60vh] flex items-center justify-center py-12 px-4">

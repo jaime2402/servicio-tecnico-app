@@ -214,7 +214,7 @@ export default function ChatServicio({
             "Paso hoy a recoger con mi código QR.",
           ];
 
-  const handlePickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePickPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith("image/")) {
@@ -222,11 +222,31 @@ export default function ChatServicio({
       e.target.value = "";
       return;
     }
-    if (file.size > 2_500_000) {
-      toast.error("Imagen demasiado grande", "El tamaño máximo permitido es 2.5 MB.");
+    if (file.size > 5_000_000) {
+      toast.error("Imagen demasiado grande", "El tamaño máximo permitido es 5 MB.");
       e.target.value = "";
       return;
     }
+
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload?bucket=mensajes", {
+        method: "POST",
+        body: fd,
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.url) {
+          setPendingImage(data.url);
+          e.target.value = "";
+          return;
+        }
+      }
+    } catch {
+      // fallback
+    }
+
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") setPendingImage(reader.result);

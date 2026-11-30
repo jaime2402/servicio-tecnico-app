@@ -9,6 +9,7 @@ import {
   type EvidenciaFoto,
 } from "@/lib/mock-data";
 import { serializeOrderLivePayload } from "@/lib/order-serializer";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -556,6 +557,42 @@ export async function PATCH(
       idTecnico: assignedTechId,
       notaPersonalizada: typeof body.nota === "string" ? body.nota : undefined,
     });
+
+    // Persistencia explícita y sincrónica en Supabase
+    try {
+      const sb = getServiceSupabase();
+      const notaFinal =
+        typeof body.nota === "string" && body.nota.trim()
+          ? body.nota.trim()
+          : nuevoEstado === "COTIZACIÓN ACEPTADA"
+            ? "El cliente autorizó el presupuesto formal de reparación. Se notificó al taller."
+            : `Transición de estado a ${nuevoEstado} por ${role}.`;
+
+      await Promise.all([
+        sb.from("historial_estados").insert({
+          id_servicio: idServicio,
+          estado: nuevoEstado,
+          nota: notaFinal,
+          ubicacion_gps_tecnico: typeof body.ubicacionGps === "string" ? body.ubicacionGps : null,
+        }),
+        sb.from("servicios").update({
+          id_tecnico: assignedTechId || servicioRaw.id_tecnico,
+          diagnostico_tecnico: servicioRaw.diagnostico_tecnico,
+          costo_total: servicioRaw.costo_total,
+          eta_estimada: servicioRaw.eta_estimada,
+          cotizacion_desglose: servicioRaw.cotizacion_desglose as any,
+          evidencias: servicioRaw.evidencias as any,
+          updated_at: new Date().toISOString(),
+        }).eq("id_service", idServicio),
+        sb.from("mensajes_chat").insert({
+          id_servicio: idServicio,
+          remitente_tipo: "SISTEMA",
+          mensaje: `[${nuevoEstado}] ${notaFinal}`,
+        }),
+      ]);
+    } catch (dbErr) {
+      console.warn("Aviso: No se pudo completar la sincronización sincrónica con Supabase:", dbErr);
+    }
 
     const payload = serializeOrderLivePayload(idServicio);
     return NextResponse.json(payload);

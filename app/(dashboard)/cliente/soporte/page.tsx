@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getFullServicios, getTicketsSoporte } from "@/lib/mock-data";
 import { getRoleHome } from "@/lib/role-home";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import SupportDeskClient, {
   type SerializedSupportTicket,
 } from "@/components/dashboard/SupportDeskClient";
@@ -10,6 +11,8 @@ import SupportDeskClient, {
 export const dynamic = "force-dynamic";
 
 export default async function ClienteSoportePage() {
+  await syncStoreWithSupabase();
+
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
 

@@ -2,6 +2,7 @@ import { getFullServicios, mockStore } from "@/lib/mock-data";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import TransaccionesClient, {
   type TransaccionItem,
 } from "@/components/cliente/TransaccionesClient";
@@ -9,6 +10,8 @@ import TransaccionesClient, {
 export const dynamic = "force-dynamic";
 
 export default async function HistorialTransaccionesPage() {
+  await syncStoreWithSupabase();
+
   const session = await getServerSession(authOptions);
   const user = session?.user as { id: string; role: string } | undefined;
 

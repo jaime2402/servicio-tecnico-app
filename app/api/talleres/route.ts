@@ -185,15 +185,45 @@ export async function GET() {
     const sb = getServiceSupabase();
     const { data: dbTalleres, error } = await sb
       .from("talleres")
-      .select("*, direcciones(*)")
+      .select("*, direcciones(*), suscripciones_taller(*)")
       .eq("abierto", true)
       .order("rating_promedio_calculado", { ascending: false });
 
-    if (error || !dbTalleres || dbTalleres.length === 0) {
-      const talleres = getFullTalleres().filter((t) => t.abierto ?? true);
-      return NextResponse.json(talleres);
+    if (!error && dbTalleres && dbTalleres.length > 0) {
+      const formatted = dbTalleres.map((t: any) => {
+        const sub = Array.isArray(t.suscripciones_taller)
+          ? t.suscripciones_taller[0]
+          : t.suscripciones_taller;
+        return {
+          id_taller: t.id_taller,
+          razon_social: t.razon_social,
+          rfc: t.rfc,
+          rating_promedio_calculado: Number(t.rating_promedio_calculado || 5.0),
+          horario: t.horario || "Lun-Sáb 9:00 - 19:00",
+          telefono: t.telefono || "",
+          tiempo_espera: t.tiempo_espera || "24 a 48 hrs",
+          especialidades: Array.isArray(t.especialidades) ? t.especialidades : ["Laptops", "Smartphones"],
+          servicio_domicilio: t.servicio_domicilio ?? true,
+          abierto: t.abierto ?? true,
+          plan_suscripcion: sub?.plan || "FREE",
+          direcciones: t.direcciones
+            ? {
+                calle_numero: t.direcciones.calle_numero || "Dirección registrada",
+                colonia: t.direcciones.colonia || null,
+                coordenadas_gps: t.direcciones.coordenadas_gps || "17.9895,-92.9475",
+              }
+            : {
+                calle_numero: "Centro LinkFix",
+                colonia: null,
+                coordenadas_gps: "17.9895,-92.9475",
+              },
+        };
+      });
+      return NextResponse.json(formatted);
     }
-    return NextResponse.json(dbTalleres);
+
+    const talleres = getFullTalleres().filter((t) => t.abierto ?? true);
+    return NextResponse.json(talleres);
   } catch (error) {
     console.error("Error al cargar talleres:", error);
     const talleres = getFullTalleres().filter((t) => t.abierto ?? true);

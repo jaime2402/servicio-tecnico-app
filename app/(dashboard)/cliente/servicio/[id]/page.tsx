@@ -3,6 +3,8 @@ import { serializeOrderLivePayload } from "@/lib/order-serializer";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect, notFound } from "next/navigation";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { getServiceSupabase } from "@/lib/supabase";
 import OrderLiveDetailClient from "@/components/cliente/OrderLiveDetailClient";
 
 export const dynamic = "force-dynamic";
@@ -25,9 +27,40 @@ export default async function ClienteServicioDetalle({ params }: Props) {
     notFound();
   }
 
-  const raw = mockStore.servicios.find(
-    (s) => s.id_service === idServicio && s.id_cliente === parseInt(user.id, 10)
+  const userId = parseInt(user.id, 10);
+
+  let raw = mockStore.servicios.find(
+    (s) => s.id_service === idServicio && s.id_cliente === userId
   );
+
+  // Si la orden se acaba de crear en otra instancia serverless, sincronizar con Supabase
+  if (!raw) {
+    await syncStoreWithSupabase(true);
+    raw = mockStore.servicios.find(
+      (s) => s.id_service === idServicio && s.id_cliente === userId
+    );
+  }
+
+  // Verificación directa en base de datos si aún no se encuentra en memoria
+  if (!raw) {
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbService } = await sb
+        .from("servicios")
+        .select("*")
+        .eq("id_service", idServicio)
+        .eq("id_cliente", userId)
+        .maybeSingle();
+
+      if (dbService) {
+        await syncStoreWithSupabase(true);
+        raw = mockStore.servicios.find((s) => s.id_service === idServicio);
+      }
+    } catch {
+      // fallo silencioso
+    }
+  }
+
   if (!raw) {
     notFound();
   }

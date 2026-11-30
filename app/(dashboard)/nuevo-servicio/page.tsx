@@ -1380,14 +1380,15 @@ function NuevoServicioContent() {
               <div className="space-y-3 rounded-xl border border-border bg-muted/25 p-4">
                 <div className="space-y-1.5">
                   <label htmlFor="ns-estado-fisico" className="text-xs font-semibold text-foreground">
-                    Estado físico al entregar el equipo
+                    Observaciones, detalles de la falla y estado físico del equipo
                   </label>
-                  <input
+                  <textarea
                     id="ns-estado-fisico"
+                    rows={4}
                     value={estadoFisico}
                     onChange={(e) => setEstadoFisico(e.target.value)}
-                    placeholder="Ej. Carcasa sin golpes, pantalla con grieta superior..."
-                    className="w-full h-10 rounded-xl border border-input bg-background px-3.5 text-sm text-foreground outline-none focus:border-primary"
+                    placeholder="Escribe aquí observaciones sobre el estado físico (golpes, rayones), detalles específicos de la falla o cualquier indicación para el técnico..."
+                    className="w-full rounded-xl border border-input bg-background p-3.5 text-sm text-foreground outline-none focus:border-primary focus:ring-2 focus:ring-primary/15 resize-y leading-relaxed"
                   />
                 </div>
 

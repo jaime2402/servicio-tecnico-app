@@ -44,6 +44,30 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: "Acceso denegado" }, { status: 403 });
     }
 
+    // Intentar leer directo de Supabase para tiempo real garantizado
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbMsgs } = await sb
+        .from("mensajes_chat")
+        .select("*")
+        .eq("id_servicio", idServicio)
+        .order("fecha_envio", { ascending: true });
+
+      if (dbMsgs && dbMsgs.length > 0) {
+        const mensajes = dbMsgs.map((m: any) => ({
+          id_mensaje: m.id_mensaje,
+          id_servicio: m.id_servicio,
+          remitente_tipo: m.remitente_tipo,
+          mensaje: m.mensaje,
+          imagen_url: m.adjunto_url || m.imagen_url || null,
+          fecha_envio: m.fecha_envio,
+        }));
+        return NextResponse.json({ success: true, mensajes });
+      }
+    } catch {
+      // fallback a memoria
+    }
+
     const mensajes = mockStore.mensajes_chat
       .filter((m) => m.id_servicio === idServicio)
       .sort(
@@ -71,7 +95,10 @@ export async function POST(request: Request) {
     const cleanText = typeof mensaje === "string" ? mensaje.trim().slice(0, 2000) : "";
     const cleanImg =
       typeof imagen_url === "string" &&
-      (imagen_url.startsWith("data:image/") || imagen_url.startsWith("/images/")) &&
+      (imagen_url.startsWith("data:image/") ||
+        imagen_url.startsWith("http://") ||
+        imagen_url.startsWith("https://") ||
+        imagen_url.startsWith("/images/")) &&
       imagen_url.length <= 2_800_000
         ? imagen_url
         : null;

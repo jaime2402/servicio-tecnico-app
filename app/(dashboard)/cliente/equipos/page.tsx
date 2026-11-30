@@ -3,6 +3,7 @@ import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { mockStore, getFullServicios } from "@/lib/mock-data";
 import { computeRemainingWarrantyDays } from "@/lib/order-serializer";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import EquiposGarantiasClient, {
   type ClientDeviceCard,
 } from "@/components/cliente/EquiposGarantiasClient";
@@ -10,6 +11,8 @@ import EquiposGarantiasClient, {
 export const dynamic = "force-dynamic";
 
 export default async function ClienteEquiposPage() {
+  await syncStoreWithSupabase();
+
   const session = await getServerSession(authOptions);
   const user = session?.user as
     | { id: string; role: string; name?: string | null }

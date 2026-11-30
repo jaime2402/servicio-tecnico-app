@@ -21,10 +21,38 @@ export async function GET() {
   if (user.role !== "CLIENTE") {
     return NextResponse.json({ error: "Acceso denegado" }, { status: 403 });
   }
-  const usuario = mockStore.usuarios.find(
-    (u) => u.id_usuario === parseInt(user.id!, 10)
-  );
-  return NextResponse.json({ metodos: usuario?.metodos_pago || [] });
+  const userId = parseInt(user.id, 10);
+  const usuario = mockStore.usuarios.find((u) => u.id_usuario === userId);
+
+  let metodos = usuario?.metodos_pago || [];
+
+  // Si está vacío en memoria, consultar directamente en Supabase
+  if (metodos.length === 0) {
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbMetodos } = await sb
+        .from("metodos_pago")
+        .select("*")
+        .eq("id_usuario", userId)
+        .order("predeterminado", { ascending: false });
+
+      if (dbMetodos && dbMetodos.length > 0) {
+        metodos = dbMetodos.map((m: any) => ({
+          id_metodo: m.id_metodo,
+          marca: m.marca,
+          ultimos4: m.ultimos4,
+          titular: m.titular,
+          expiracion: m.expiracion,
+          predeterminado: Boolean(m.predeterminado),
+        }));
+        if (usuario) usuario.metodos_pago = metodos;
+      }
+    } catch {
+      // fallback
+    }
+  }
+
+  return NextResponse.json({ metodos });
 }
 
 export async function POST(request: Request) {
@@ -90,10 +118,18 @@ export async function POST(request: Request) {
     // Persistir en Supabase
     try {
       const sb = getServiceSupabase();
-      await sb
-        .from("usuarios")
-        .update({ metodos_pago: usuario.metodos_pago as any })
-        .eq("id_usuario", usuario.id_usuario);
+      await Promise.all([
+        sb.from("usuarios").update({ metodos_pago: usuario.metodos_pago as any }).eq("id_usuario", usuario.id_usuario),
+        sb.from("metodos_pago").insert({
+          id_metodo: nueva.id_metodo,
+          id_usuario: usuario.id_usuario,
+          marca: nueva.marca,
+          ultimos4: nueva.ultimos4,
+          titular: nueva.titular,
+          expiracion: nueva.expiracion,
+          predeterminado: nueva.predeterminado,
+        }),
+      ]);
     } catch (err) {
       console.warn("Aviso actualizando métodos de pago en Supabase:", err);
     }
@@ -134,10 +170,9 @@ export async function PATCH(request: Request) {
 
     try {
       const sb = getServiceSupabase();
-      await sb
-        .from("usuarios")
-        .update({ metodos_pago: usuario.metodos_pago as any })
-        .eq("id_usuario", usuario.id_usuario);
+      await sb.from("usuarios").update({ metodos_pago: usuario.metodos_pago as any }).eq("id_usuario", usuario.id_usuario);
+      await sb.from("metodos_pago").update({ predeterminado: false }).eq("id_usuario", usuario.id_usuario);
+      await sb.from("metodos_pago").update({ predeterminado: true }).eq("id_metodo", id_metodo).eq("id_usuario", usuario.id_usuario);
     } catch (err) {
       console.warn("Aviso actualizando métodos de pago en Supabase:", err);
     }
@@ -182,10 +217,8 @@ export async function DELETE(request: Request) {
 
     try {
       const sb = getServiceSupabase();
-      await sb
-        .from("usuarios")
-        .update({ metodos_pago: usuario.metodos_pago as any })
-        .eq("id_usuario", usuario.id_usuario);
+      await sb.from("usuarios").update({ metodos_pago: usuario.metodos_pago as any }).eq("id_usuario", usuario.id_usuario);
+      await sb.from("metodos_pago").delete().eq("id_metodo", idMetodo).eq("id_usuario", usuario.id_usuario);
     } catch (err) {
       console.warn("Aviso actualizando métodos de pago en Supabase:", err);
     }
