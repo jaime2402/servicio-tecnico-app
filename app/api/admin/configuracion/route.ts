@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getConfigPlataforma, mockStore } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,20 @@ export async function PATCH(request: Request) {
       }
       target.respuesta_tecnico = `[Calidad LinkFix HQ] ${respuesta.slice(0, 280)}`;
       target.fecha_respuesta = new Date();
+
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("resenas")
+          .update({
+            respuesta_tecnico: target.respuesta_tecnico,
+            fecha_respuesta: target.fecha_respuesta.toISOString(),
+          })
+          .eq("id_rese_a", idResena);
+      } catch (err) {
+        console.warn("Aviso actualizando reseña en Supabase:", err);
+      }
+
       return NextResponse.json({
         success: true,
         message: "Nota oficial de calidad publicada en la reseña.",
@@ -57,6 +72,14 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: "Reseña no encontrada" }, { status: 404 });
       }
       mockStore.resenas.splice(idx, 1);
+
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("resenas").delete().eq("id_rese_a", idResena);
+      } catch (err) {
+        console.warn("Aviso eliminando reseña en Supabase:", err);
+      }
+
       return NextResponse.json({
         success: true,
         message: "Reseña retirada por moderación de políticas.",

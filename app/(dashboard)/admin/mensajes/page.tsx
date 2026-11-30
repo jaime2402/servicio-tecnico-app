@@ -6,6 +6,7 @@ import {
   buildMessagingThreads,
   getTicketsSoporte,
 } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { getRoleHome } from "@/lib/role-home";
 import AdminHelpdeskWrapper from "@/components/dashboard/AdminHelpdeskWrapper";
 import type { SerializedSupportTicket } from "@/components/dashboard/SupportDeskClient";
@@ -13,6 +14,7 @@ import type { SerializedSupportTicket } from "@/components/dashboard/SupportDesk
 export const dynamic = "force-dynamic";
 
 export default async function AdminMensajesPage() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
 

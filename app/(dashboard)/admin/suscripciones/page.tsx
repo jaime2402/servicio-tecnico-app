@@ -7,6 +7,7 @@ import {
   isTallerSuscripcionActiva,
   mockStore,
 } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import AdminSuscripcionesClient, {
   type AdminAdModerationItem,
   type AdminBranchBillingItem,
@@ -15,6 +16,7 @@ import AdminSuscripcionesClient, {
 export const dynamic = "force-dynamic";
 
 export default async function AdminSuscripcionesPage() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const role = (session?.user as { role?: string } | undefined)?.role;
 

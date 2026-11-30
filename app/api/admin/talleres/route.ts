@@ -8,10 +8,13 @@ import {
   mockStore,
   type PlanTaller,
 } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id || user.role !== "ADMIN") {
@@ -143,6 +146,59 @@ export async function POST(request: Request) {
 
     mockStore.talleres.push(nuevoTaller);
 
+    // Persistir sucursal y suscripción en Supabase
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbDir } = await sb
+        .from("direcciones")
+        .insert({
+          calle_numero: calleNumero,
+          colonia: "Villahermosa",
+          coordenadas_gps: coordenadasGps,
+        })
+        .select()
+        .single();
+
+      const { data: dbTaller } = await sb
+        .from("talleres")
+        .insert({
+          razon_social: razonSocial,
+          rfc,
+          documentos_validos: true,
+          id_direccion: dbDir?.id_direccion || nuevaDirId,
+          telefono,
+          tiempo_espera: "~35 min",
+          especialidades: nuevoTaller.especialidades,
+          servicio_domicilio: true,
+          abierto: true,
+          descripcion: nuevoTaller.descripcion,
+          email_dueno: emailDueno,
+          password_dueno: passwordDueno,
+          codigo_invitacion: nuevoTaller.codigo_invitacion,
+        })
+        .select()
+        .single();
+
+      if (dbTaller?.id_taller) {
+        nuevoTaller.id_taller = dbTaller.id_taller;
+        await sb.from("suscripciones_taller").upsert(
+          {
+            id_taller: dbTaller.id_taller,
+            plan: planInicial,
+            estado: "ACTIVA",
+            precio_mensual: precio,
+            periodo: "MENSUAL",
+            fecha_inicio: planInicial === "FREE" ? null : new Date(now).toISOString(),
+            fecha_fin: planInicial === "FREE" ? null : new Date(now + 30 * 86400000).toISOString(),
+            renovacion_auto: planInicial !== "FREE",
+          },
+          { onConflict: "id_taller" }
+        );
+      }
+    } catch (err) {
+      console.warn("Aviso insertando taller en Supabase:", err);
+    }
+
     return NextResponse.json(
       {
         success: true,
@@ -175,6 +231,12 @@ export async function PATCH(request: Request) {
 
     if (body.action === "TOGGLE_DOCUMENTOS") {
       taller.documentos_validos = !taller.documentos_validos;
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("talleres").update({ documentos_validos: taller.documentos_validos }).eq("id_taller", idTaller);
+      } catch (err) {
+        console.warn("Aviso actualizando documentos_validos en Supabase:", err);
+      }
       return NextResponse.json({
         success: true,
         documentos_validos: taller.documentos_validos,
@@ -186,6 +248,12 @@ export async function PATCH(request: Request) {
 
     if (body.action === "TOGGLE_ABIERTO") {
       taller.abierto = !(taller.abierto ?? true);
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("talleres").update({ abierto: taller.abierto }).eq("id_taller", idTaller);
+      } catch (err) {
+        console.warn("Aviso actualizando abierto en Supabase:", err);
+      }
       return NextResponse.json({
         success: true,
         abierto: taller.abierto,
@@ -197,6 +265,12 @@ export async function PATCH(request: Request) {
 
     if (body.action === "TOGGLE_DOMICILIO") {
       taller.servicio_domicilio = !taller.servicio_domicilio;
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("talleres").update({ servicio_domicilio: taller.servicio_domicilio }).eq("id_taller", idTaller);
+      } catch (err) {
+        console.warn("Aviso actualizando servicio_domicilio en Supabase:", err);
+      }
       return NextResponse.json({
         success: true,
         servicio_domicilio: taller.servicio_domicilio,

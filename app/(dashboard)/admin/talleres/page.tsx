@@ -1,4 +1,5 @@
 import { getFullServicios, getFullTalleres, mockStore } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -9,6 +10,7 @@ import AdminTalleresClient, {
 export const dynamic = "force-dynamic";
 
 export default async function AdminTalleresPage() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const role = (session?.user as { role?: string } | undefined)?.role;
 

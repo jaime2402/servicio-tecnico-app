@@ -2,8 +2,25 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getFullTalleres, mockStore } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
+
+export async function GET() {
+  await syncStoreWithSupabase();
+  getFullTalleres();
+  const session = await getServerSession(authOptions);
+  const user = session?.user as { id?: string; role?: string } | undefined;
+  if (!user?.id || user.role !== "ADMIN") {
+    return NextResponse.json({ error: "No autorizado" }, { status: 401 });
+  }
+
+  return NextResponse.json({
+    tecnicos: mockStore.tecnicos.map((t) => ({ ...t, password: undefined })),
+    solicitudes: mockStore.solicitudes_tecnicos || [],
+  }, { headers: { "Cache-Control": "no-store" } });
+}
 
 export async function PATCH(request: Request) {
   try {
@@ -47,6 +64,21 @@ export async function PATCH(request: Request) {
             other.motivo_respuesta = `Vinculado a ${taller.razon_social} por Administración Central.`;
           }
         }
+
+        try {
+          const sb = getServiceSupabase();
+          await Promise.all([
+            sb.from("tecnicos").update({ id_taller: taller.id_taller }).eq("id_tecnico", tec.id_tecnico),
+            sb.from("solicitudes_vinculacion_taller").update({
+              estado: "APROBADA",
+              respondida_en: sol.respondida_en.toISOString(),
+              motivo_respuesta: sol.motivo_respuesta,
+            }).eq("id_solicitud", idSolicitud),
+          ]);
+        } catch (err) {
+          console.warn("Aviso aprobando vinculación en Supabase:", err);
+        }
+
         return NextResponse.json({
           success: true,
           message: `${tec.nom_1} ${tec.apellido_1} vinculado a ${taller.razon_social}.`,
@@ -59,6 +91,18 @@ export async function PATCH(request: Request) {
         sol.motivo_respuesta =
           String(body.motivo_respuesta || "").trim() ||
           "Solicitud declinada desde supervisión central.";
+
+        try {
+          const sb = getServiceSupabase();
+          await sb.from("solicitudes_vinculacion_taller").update({
+            estado: "RECHAZADA",
+            respondida_en: sol.respondida_en.toISOString(),
+            motivo_respuesta: sol.motivo_respuesta,
+          }).eq("id_solicitud", idSolicitud);
+        } catch (err) {
+          console.warn("Aviso rechazando vinculación en Supabase:", err);
+        }
+
         return NextResponse.json({
           success: true,
           message: `Solicitud de ${tec.nom_1} ${tec.apellido_1} rechazada.`,
@@ -78,6 +122,12 @@ export async function PATCH(request: Request) {
 
       if (idTallerRaw === null || idTallerRaw === "" || idTallerRaw === "NONE") {
         tec.id_taller = null;
+        try {
+          const sb = getServiceSupabase();
+          await sb.from("tecnicos").update({ id_taller: null }).eq("id_tecnico", idTecnico);
+        } catch (err) {
+          console.warn("Aviso desvinculando técnico en Supabase:", err);
+        }
         return NextResponse.json({
           success: true,
           message: `${tec.nom_1} ${tec.apellido_1} quedó sin sucursal asignada (en modo vinculación).`,
@@ -97,6 +147,13 @@ export async function PATCH(request: Request) {
           sol.respondida_en = new Date();
           sol.motivo_respuesta = `Asignación directa a ${taller.razon_social} por Administración.`;
         }
+      }
+
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("tecnicos").update({ id_taller: taller.id_taller }).eq("id_tecnico", idTecnico);
+      } catch (err) {
+        console.warn("Aviso asignando sucursal a técnico en Supabase:", err);
       }
 
       return NextResponse.json({

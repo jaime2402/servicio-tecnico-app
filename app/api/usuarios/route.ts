@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getFullTalleres, getNextId, mockStore } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +27,7 @@ function splitFullName(fullName: string) {
 }
 
 export async function GET() {
+  await syncStoreWithSupabase();
   getFullTalleres();
   const session = await getServerSession(authOptions);
   const role = (session?.user as { role?: string } | undefined)?.role;
@@ -108,6 +111,26 @@ export async function POST(request: Request) {
         nivel_privilegio: "ADMIN",
       };
       mockStore.admins.push(nuevoAdmin);
+
+      try {
+        const sb = getServiceSupabase();
+        const { data: dbAdm } = await sb
+          .from("admins")
+          .insert({
+            nombre,
+            email,
+            password_hash: password,
+            nivel_privilegio: "ADMIN",
+          })
+          .select()
+          .single();
+        if (dbAdm?.id_admin) {
+          nuevoAdmin.id_admin = dbAdm.id_admin;
+        }
+      } catch (err) {
+        console.warn("Aviso insertando admin en Supabase:", err);
+      }
+
       return NextResponse.json(
         { message: "Administrador creado", user: { id: nuevoAdmin.id_admin, nombre, email, role } },
         { status: 201 }
@@ -137,6 +160,31 @@ export async function POST(request: Request) {
         especialidadIds: [1],
       };
       mockStore.tecnicos.push(nuevoTecnico);
+
+      try {
+        const sb = getServiceSupabase();
+        const { data: dbTec } = await sb
+          .from("tecnicos")
+          .insert({
+            nom_1,
+            nom_2,
+            apellido_1,
+            apellido_2,
+            email,
+            password_hash: password,
+            telefono,
+            id_taller: nuevoTecnico.id_taller,
+            disponible: true,
+          })
+          .select()
+          .single();
+        if (dbTec?.id_tecnico) {
+          nuevoTecnico.id_tecnico = dbTec.id_tecnico;
+        }
+      } catch (err) {
+        console.warn("Aviso insertando técnico en Supabase:", err);
+      }
+
       return NextResponse.json(
         { message: "Técnico creado", user: { id: nuevoTecnico.id_tecnico, nombre, email, role } },
         { status: 201 }
@@ -155,6 +203,29 @@ export async function POST(request: Request) {
       role: "CLIENTE",
     };
     mockStore.usuarios.push(nuevoUsuario);
+
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbUsr } = await sb
+        .from("usuarios")
+        .insert({
+          nom_1,
+          nom_2,
+          apellido_1,
+          apellido_2,
+          email,
+          password_hash: password,
+          telefono,
+          role: "CLIENTE",
+        })
+        .select()
+        .single();
+      if (dbUsr?.id_usuario) {
+        nuevoUsuario.id_usuario = dbUsr.id_usuario;
+      }
+    } catch (err) {
+      console.warn("Aviso insertando usuario cliente en Supabase:", err);
+    }
 
     return NextResponse.json(
       { message: "Cliente creado", user: { id: nuevoUsuario.id_usuario, nombre, email, role } },
@@ -205,6 +276,12 @@ export async function DELETE(request: Request) {
       );
     }
     mockStore.admins = mockStore.admins.filter((a) => a.id_admin !== targetId);
+    try {
+      const sb = getServiceSupabase();
+      await sb.from("admins").delete().eq("id_admin", targetId);
+    } catch (err) {
+      console.warn("Aviso eliminando admin en Supabase:", err);
+    }
     return NextResponse.json({ success: true, message: "Administrador revocado." });
   }
 
@@ -225,6 +302,12 @@ export async function DELETE(request: Request) {
       );
     }
     mockStore.tecnicos = mockStore.tecnicos.filter((t) => t.id_tecnico !== targetId);
+    try {
+      const sb = getServiceSupabase();
+      await sb.from("tecnicos").delete().eq("id_tecnico", targetId);
+    } catch (err) {
+      console.warn("Aviso eliminando técnico en Supabase:", err);
+    }
     return NextResponse.json({ success: true, message: "Cuenta técnica eliminada." });
   }
 
@@ -245,6 +328,12 @@ export async function DELETE(request: Request) {
       );
     }
     mockStore.usuarios = mockStore.usuarios.filter((u) => u.id_usuario !== targetId);
+    try {
+      const sb = getServiceSupabase();
+      await sb.from("usuarios").delete().eq("id_usuario", targetId);
+    } catch (err) {
+      console.warn("Aviso eliminando usuario en Supabase:", err);
+    }
     return NextResponse.json({ success: true, message: "Cuenta de cliente eliminada." });
   }
 

@@ -3,13 +3,18 @@ import {
   getFullTecnicos,
   registrarCambioEstadoServicio,
 } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { revalidatePath } from "next/cache";
 import AdminDashboardClient, {
   type AdminOrderRow,
   type AdminTechOption,
 } from "@/components/dashboard/AdminDashboardClient";
 
+export const dynamic = "force-dynamic";
+
 export default async function AdminDashboard() {
+  await syncStoreWithSupabase();
   const servicios = getFullServicios();
   // Solo técnicos aprobados/vinculados a una sucursal y disponibles pueden recibir despacho
   const tecnicosData = getFullTecnicos().filter(
@@ -62,12 +67,31 @@ export default async function AdminDashboard() {
 
     if (isNaN(id_servicio) || isNaN(id_tecnico)) return;
 
+    const nota = "Técnico asignado por Administración Central.";
     registrarCambioEstadoServicio({
       idServicio: id_servicio,
       nuevoEstado: "TÉCNICO ASIGNADO",
       actor: "ADMIN",
       idTecnico: id_tecnico,
+      notaPersonalizada: nota,
     });
+
+    try {
+      const sb = getServiceSupabase();
+      await Promise.all([
+        sb.from("servicios").update({
+          id_tecnico,
+          updated_at: new Date().toISOString(),
+        }).eq("id_service", id_servicio),
+        sb.from("historial_estados").insert({
+          id_servicio: id_servicio,
+          estado: "TÉCNICO ASIGNADO",
+          nota,
+        }),
+      ]);
+    } catch (err) {
+      console.warn("Aviso asignando técnico desde Admin en Supabase:", err);
+    }
 
     revalidatePath("/admin");
     revalidatePath("/taller");
