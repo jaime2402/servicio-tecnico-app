@@ -110,7 +110,7 @@ export async function verificarOtpPorEmail(
   return { valid: true, resetToken };
 }
 
-export async function actualizarContraseñaPorEmail(
+export async function actualizarContrasenaPorEmail(
   rawEmail: string,
   resetToken: string,
   newPassword: string

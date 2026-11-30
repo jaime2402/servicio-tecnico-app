@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  actualizarContraseñaPorEmail,
+  actualizarContrasenaPorEmail,
   buscarUsuarioPorEmail,
   verificarOtpPorEmail,
 } from "./actions";
@@ -114,7 +114,7 @@ export default function ForgotPasswordPage() {
     }
 
     try {
-      const result = await actualizarContraseñaPorEmail(
+      const result = await actualizarContrasenaPorEmail(
         email.toLowerCase().trim(),
         resetToken,
         newPassword
