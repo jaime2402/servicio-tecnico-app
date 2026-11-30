@@ -823,6 +823,165 @@ export interface Database {
           updated_at?: string;
         };
       };
+      garantias: {
+        Row: {
+          id_garantia: number;
+          id_servicio: number;
+          id_cliente: number;
+          id_taller: number;
+          id_tecnico: number | null;
+          id_equipo: number;
+          codigo_garantia: string;
+          dias_vigencia: number;
+          fecha_inicio: string;
+          fecha_vencimiento: string;
+          estado: "ACTIVA" | "VENCIDA" | "EN_RECLAMACION" | "CUMPLIDA" | "ANULADA";
+          terminos: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id_garantia?: number;
+          id_servicio: number;
+          id_cliente: number;
+          id_taller: number;
+          id_tecnico?: number | null;
+          id_equipo: number;
+          codigo_garantia: string;
+          dias_vigencia?: number;
+          fecha_inicio?: string;
+          fecha_vencimiento: string;
+          estado?: "ACTIVA" | "VENCIDA" | "EN_RECLAMACION" | "CUMPLIDA" | "ANULADA";
+          terminos?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id_garantia?: number;
+          id_servicio?: number;
+          id_cliente?: number;
+          id_taller?: number;
+          id_tecnico?: number | null;
+          id_equipo?: number;
+          codigo_garantia?: string;
+          dias_vigencia?: number;
+          fecha_inicio?: string;
+          fecha_vencimiento?: string;
+          estado?: "ACTIVA" | "VENCIDA" | "EN_RECLAMACION" | "CUMPLIDA" | "ANULADA";
+          terminos?: string | null;
+          created_at?: string;
+        };
+      };
+      metodos_pago: {
+        Row: {
+          id_metodo: number;
+          id_usuario: number | null;
+          id_taller: number | null;
+          tipo: string;
+          marca: string;
+          ultimos4: string;
+          titular: string;
+          expiracion: string;
+          predeterminado: boolean;
+          token_pasarela: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id_metodo?: number;
+          id_usuario?: number | null;
+          id_taller?: number | null;
+          tipo?: string;
+          marca?: string;
+          ultimos4: string;
+          titular: string;
+          expiracion: string;
+          predeterminado?: boolean;
+          token_pasarela?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id_metodo?: number;
+          id_usuario?: number | null;
+          id_taller?: number | null;
+          tipo?: string;
+          marca?: string;
+          ultimos4?: string;
+          titular?: string;
+          expiracion?: string;
+          predeterminado?: boolean;
+          token_pasarela?: string | null;
+          created_at?: string;
+        };
+      };
+      transacciones_taller: {
+        Row: {
+          id_transaccion: number;
+          id_taller: number;
+          tipo: "SUSCRIPCION" | "COMPRA_REFACCIONES" | "COMISION" | "PUBLICIDAD" | "OTRO";
+          monto: number;
+          moneda: string;
+          estado: "COMPLETADA" | "PENDIENTE" | "FALLIDA" | "REEMBOLSADA";
+          metodo_pago: string;
+          descripcion: string;
+          folio_recibo: string | null;
+          url_comprobante: string | null;
+          fecha: string;
+        };
+        Insert: {
+          id_transaccion?: number;
+          id_taller: number;
+          tipo: "SUSCRIPCION" | "COMPRA_REFACCIONES" | "COMISION" | "PUBLICIDAD" | "OTRO";
+          monto: number;
+          moneda?: string;
+          estado?: "COMPLETADA" | "PENDIENTE" | "FALLIDA" | "REEMBOLSADA";
+          metodo_pago?: string;
+          descripcion: string;
+          folio_recibo?: string | null;
+          url_comprobante?: string | null;
+          fecha?: string;
+        };
+        Update: {
+          id_transaccion?: number;
+          id_taller?: number;
+          tipo?: "SUSCRIPCION" | "COMPRA_REFACCIONES" | "COMISION" | "PUBLICIDAD" | "OTRO";
+          monto?: number;
+          moneda?: string;
+          estado?: "COMPLETADA" | "PENDIENTE" | "FALLIDA" | "REEMBOLSADA";
+          metodo_pago?: string;
+          descripcion?: string;
+          folio_recibo?: string | null;
+          url_comprobante?: string | null;
+          fecha?: string;
+        };
+      };
+      ordenes: {
+        Row: Database["public"]["Tables"]["servicios"]["Row"];
+        Insert: Database["public"]["Tables"]["servicios"]["Insert"];
+        Update: Database["public"]["Tables"]["servicios"]["Update"];
+      };
+      anuncios: {
+        Row: Database["public"]["Tables"]["anuncios_taller"]["Row"];
+        Insert: Database["public"]["Tables"]["anuncios_taller"]["Insert"];
+        Update: Database["public"]["Tables"]["anuncios_taller"]["Update"];
+      };
+      suscripciones: {
+        Row: Database["public"]["Tables"]["suscripciones_taller"]["Row"];
+        Insert: Database["public"]["Tables"]["suscripciones_taller"]["Insert"];
+        Update: Database["public"]["Tables"]["suscripciones_taller"]["Update"];
+      };
+      solicitudes_vinculacion: {
+        Row: Database["public"]["Tables"]["solicitudes_vinculacion_taller"]["Row"];
+        Insert: Database["public"]["Tables"]["solicitudes_vinculacion_taller"]["Insert"];
+        Update: Database["public"]["Tables"]["solicitudes_vinculacion_taller"]["Update"];
+      };
+      entradas_soporte: {
+        Row: Database["public"]["Tables"]["tickets_soporte"]["Row"];
+        Insert: Database["public"]["Tables"]["tickets_soporte"]["Insert"];
+        Update: Database["public"]["Tables"]["tickets_soporte"]["Update"];
+      };
+      mensajes: {
+        Row: Database["public"]["Tables"]["mensajes_chat"]["Row"];
+        Insert: Database["public"]["Tables"]["mensajes_chat"]["Insert"];
+        Update: Database["public"]["Tables"]["mensajes_chat"]["Update"];
+      };
     };
   };
 }

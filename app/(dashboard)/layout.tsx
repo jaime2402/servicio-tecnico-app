@@ -10,6 +10,7 @@ import {
   getTicketsSoporte,
   mockStore,
 } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import DashboardShell from "@/components/dashboard/DashboardShell";
 
 export default async function DashboardLayout({
@@ -17,6 +18,9 @@ export default async function DashboardLayout({
 }: {
   children: React.ReactNode;
 }) {
+  // Sincronizar estado en tiempo real con Supabase
+  await syncStoreWithSupabase();
+
   const session = await getServerSession(authOptions);
 
   if (!session) {

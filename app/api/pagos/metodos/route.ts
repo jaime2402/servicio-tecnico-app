@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { mockStore, type MetodoPagoGuardado } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -85,6 +86,18 @@ export async function POST(request: Request) {
     };
 
     usuario.metodos_pago.unshift(nueva);
+
+    // Persistir en Supabase
+    try {
+      const sb = getServiceSupabase();
+      await sb
+        .from("usuarios")
+        .update({ metodos_pago: usuario.metodos_pago as any })
+        .eq("id_usuario", usuario.id_usuario);
+    } catch (err) {
+      console.warn("Aviso actualizando métodos de pago en Supabase:", err);
+    }
+
     return NextResponse.json({ ok: true, metodo: nueva, metodos: usuario.metodos_pago }, { status: 201 });
   } catch (error) {
     console.error("Error agregando tarjeta:", error);
@@ -118,6 +131,16 @@ export async function PATCH(request: Request) {
     usuario.metodos_pago.forEach((m) => {
       m.predeterminado = m.id_metodo === id_metodo;
     });
+
+    try {
+      const sb = getServiceSupabase();
+      await sb
+        .from("usuarios")
+        .update({ metodos_pago: usuario.metodos_pago as any })
+        .eq("id_usuario", usuario.id_usuario);
+    } catch (err) {
+      console.warn("Aviso actualizando métodos de pago en Supabase:", err);
+    }
 
     return NextResponse.json({ ok: true, metodos: usuario.metodos_pago });
   } catch (error) {
@@ -155,6 +178,16 @@ export async function DELETE(request: Request) {
       !usuario.metodos_pago.some((m) => m.predeterminado)
     ) {
       usuario.metodos_pago[0].predeterminado = true;
+    }
+
+    try {
+      const sb = getServiceSupabase();
+      await sb
+        .from("usuarios")
+        .update({ metodos_pago: usuario.metodos_pago as any })
+        .eq("id_usuario", usuario.id_usuario);
+    } catch (err) {
+      console.warn("Aviso actualizando métodos de pago en Supabase:", err);
     }
 
     return NextResponse.json({ ok: true, metodos: usuario.metodos_pago });

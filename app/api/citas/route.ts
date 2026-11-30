@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getNextId, mockStore, type Taller } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -93,6 +94,34 @@ export async function POST(request: Request) {
 
     mockStore.citas.unshift(nuevaCita);
 
+    // Persistencia directa en Supabase
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbCita } = await sb
+        .from("citas")
+        .insert({
+          id_usuario: userId,
+          id_taller: nuevaCita.id_taller,
+          modalidad: nuevaCita.modalidad,
+          dispositivo: nuevaCita.dispositivo,
+          falla: nuevaCita.falla,
+          fecha: nuevaCita.fecha,
+          hora: nuevaCita.hora,
+          estimado_min: nuevaCita.estimado_min,
+          estimado_max: nuevaCita.estimado_max,
+          estado: nuevaCita.estado,
+          codigo: nuevaCita.codigo,
+        })
+        .select()
+        .single();
+
+      if (dbCita?.id_cita) {
+        nuevaCita.id_cita = dbCita.id_cita;
+      }
+    } catch (dbErr) {
+      console.warn("Aviso guardando cita en Supabase:", dbErr);
+    }
+
     return NextResponse.json(
       {
         cita: {
@@ -142,5 +171,13 @@ export async function DELETE(request: Request) {
   }
 
   mockStore.citas = (mockStore.citas || []).filter((c) => c.id_cita !== id);
+
+  try {
+    const sb = getServiceSupabase();
+    await sb.from("citas").delete().eq("id_cita", id);
+  } catch (err) {
+    console.warn("Aviso eliminando cita en Supabase:", err);
+  }
+
   return NextResponse.json({ ok: true });
 }

@@ -2067,6 +2067,37 @@ export function registrarCambioEstadoServicio(params: {
     fecha_envio: finalTimestamp,
   });
 
+  // Persistencia asíncrona hacia Supabase
+  if (typeof window === "undefined") {
+    import("@/lib/supabase")
+      .then(({ getServiceSupabase }) => {
+        const sb = getServiceSupabase();
+        sb.from("servicios")
+          .update({
+            id_tecnico: servicio.id_tecnico,
+            diagnostico_tecnico: servicio.diagnostico_tecnico,
+            costo_total: servicio.costo_total,
+            eta_estimada: servicio.eta_estimada,
+            cotizacion_desglose: servicio.cotizacion_desglose as any,
+            evidencias: servicio.evidencias as any,
+            checklist_recepcion: servicio.checklist_recepcion as any,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id_service", servicio.id_service)
+          .then(() => {});
+
+        sb.from("historial_estados")
+          .insert({
+            id_servicio: servicio.id_service,
+            estado: params.nuevoEstado,
+            ubicacion_gps_tecnico: params.ubicacionGps ?? null,
+            nota: detalleFinal,
+          })
+          .then(() => {});
+      })
+      .catch(() => {});
+  }
+
   return nuevoHistorial;
 }
 

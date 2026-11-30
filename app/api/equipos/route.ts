@@ -6,6 +6,7 @@ import {
   generateEquipmentQrToken,
   generateInternalSerial,
 } from "@/lib/qr-links";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,30 @@ export async function POST(request: Request) {
     };
 
     mockStore.equipos.unshift(nuevoEquipo);
+
+    // Persistencia directa en Supabase
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbEq } = await sb
+        .from("equipos")
+        .insert({
+          id_usuario: userId,
+          id_tipo: nuevoEquipo.id_tipo,
+          marca: nuevoEquipo.marca,
+          modelo: nuevoEquipo.modelo,
+          numero_serie: nuevoEquipo.numero_serie,
+          descripcion: nuevoEquipo.descripcion,
+          codigo_qr: nuevoEquipo.codigo_qr,
+        })
+        .select()
+        .single();
+      if (dbEq?.id_equipo) {
+        nuevoEquipo.id_equipo = dbEq.id_equipo;
+      }
+    } catch (dbErr) {
+      console.warn("Aviso guardando equipo en Supabase:", dbErr);
+    }
+
     return NextResponse.json({ equipo: nuevoEquipo }, { status: 201 });
   } catch (error) {
     console.error("Error registrando equipo:", error);
@@ -120,6 +145,22 @@ export async function PATCH(request: Request) {
       equipo.descripcion = body.descripcion.trim() || null;
     }
 
+    try {
+      const sb = getServiceSupabase();
+      await sb
+        .from("equipos")
+        .update({
+          marca: equipo.marca,
+          modelo: equipo.modelo,
+          id_tipo: equipo.id_tipo,
+          numero_serie: equipo.numero_serie,
+          descripcion: equipo.descripcion,
+        })
+        .eq("id_equipo", idEquipo);
+    } catch (err) {
+      console.warn("Aviso actualizando equipo en Supabase:", err);
+    }
+
     return NextResponse.json({ ok: true, equipo });
   } catch (error) {
     console.error("Error editando equipo:", error);
@@ -164,6 +205,14 @@ export async function DELETE(request: Request) {
     }
 
     mockStore.equipos.splice(idx, 1);
+
+    try {
+      const sb = getServiceSupabase();
+      await sb.from("equipos").delete().eq("id_equipo", idEquipo);
+    } catch (err) {
+      console.warn("Aviso eliminando equipo en Supabase:", err);
+    }
+
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Error eliminando equipo:", error);

@@ -12,6 +12,7 @@ import {
   type RolCreadorTicket,
   type TicketSoporte,
 } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -237,6 +238,23 @@ export async function POST(request: Request) {
     };
 
     tickets.push(nuevoTicket);
+
+    // Persistencia directa en tickets_soporte de Supabase
+    try {
+      const sb = getServiceSupabase();
+      await sb.from("tickets_soporte").insert({
+        creador_id: uid,
+        creador_role: user.role as any,
+        asunto: nuevoTicket.asunto,
+        categoria: (nuevoTicket.categoria.toUpperCase().includes("FACTURA") ? "FACTURACION" : "SOPORTE_TECNICO") as any,
+        estado: "ABIERTO",
+        prioridad: nuevoTicket.prioridad as any,
+        id_servicio: nuevoTicket.id_servicio,
+        mensajes: nuevoTicket.mensajes as any,
+      });
+    } catch (dbErr) {
+      console.warn("Aviso guardando ticket en Supabase:", dbErr);
+    }
 
     return NextResponse.json(
       {

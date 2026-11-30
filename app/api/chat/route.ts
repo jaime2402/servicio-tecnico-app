@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { mockStore, getNextId } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -99,6 +100,21 @@ export async function POST(request: Request) {
       fecha_envio: new Date(),
     };
     mockStore.mensajes_chat.push(nuevoMensaje);
+
+    // Persistencia directa en tabla mensajes_chat de Supabase
+    try {
+      const sb = getServiceSupabase();
+      await sb.from("mensajes_chat").insert({
+        id_servicio: idServicio,
+        remitente_id: parseInt(user.id, 10),
+        remitente_tipo: remitente as any,
+        mensaje: nuevoMensaje.mensaje,
+        adjunto_url: cleanImg,
+        tipo_mensaje: cleanImg ? "FOTO" : "TEXTO",
+      });
+    } catch (err) {
+      console.warn("Aviso guardando mensaje en Supabase:", err);
+    }
 
     return NextResponse.json({ success: true, mensaje: nuevoMensaje });
   } catch (error) {

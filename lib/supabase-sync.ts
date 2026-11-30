@@ -1,0 +1,213 @@
+import { getServiceSupabase } from "@/lib/supabase";
+import { mockStore, type MockStore } from "@/lib/mock-data";
+
+let lastSyncTime = 0;
+const SYNC_INTERVAL_MS = 10000; // 10 segundos de caché para evitar sobrecargar Supabase
+
+/**
+ * Sincroniza dinámicamente el almacén en memoria con los registros reales de Supabase.
+ * Permite que todas las vistas y Server Components operen con datos reales de la base de datos.
+ */
+export async function syncStoreWithSupabase(force = false): Promise<void> {
+  const now = Date.now();
+  if (!force && now - lastSyncTime < SYNC_INTERVAL_MS) {
+    return;
+  }
+
+  try {
+    const sb = getServiceSupabase();
+
+    // Consultas en paralelo para máximo rendimiento
+    const [
+      talleresRes,
+      tecnicosRes,
+      usuariosRes,
+      equiposRes,
+      serviciosRes,
+      citasRes,
+      anunciosRes,
+      refaccionesRes,
+      historialRes,
+      mensajesRes,
+    ] = await Promise.all([
+      sb.from("talleres").select("*"),
+      sb.from("tecnicos").select("*"),
+      sb.from("usuarios").select("*"),
+      sb.from("equipos").select("*"),
+      sb.from("servicios").select("*").order("fecha_creacion", { ascending: false }),
+      sb.from("citas").select("*").order("fecha", { ascending: true }),
+      sb.from("anuncios_taller").select("*"),
+      sb.from("refacciones_taller").select("*"),
+      sb.from("historial_estados").select("*"),
+      sb.from("mensajes_chat").select("*"),
+    ]);
+
+    // 1. Talleres
+    if (talleresRes.data && talleresRes.data.length > 0) {
+      mockStore.talleres = talleresRes.data.map((t: any) => ({
+        id_taller: t.id_taller,
+        razon_social: t.razon_social,
+        rfc: t.rfc,
+        documentos_validos: t.documentos_validos ?? true,
+        id_direccion: t.id_direccion,
+        rating_promedio_calculado: Number(t.rating_promedio_calculado || 5.0),
+        horario: t.horario || "Lun-Sáb 9:00 - 19:00",
+        telefono: t.telefono || "",
+        tiempo_espera: t.tiempo_espera || "24 a 48 hrs",
+        especialidades: t.especialidades || [],
+        servicio_domicilio: t.servicio_domicilio ?? true,
+        abierto: t.abierto ?? true,
+        descripcion: t.descripcion || "",
+        email_dueno: t.email_dueno || "",
+        password_dueno: t.password_dueno || "taller123",
+        codigo_invitacion: t.codigo_invitacion || `LFX-TAL-${t.id_taller}`,
+      }));
+    }
+
+    // 2. Técnicos
+    if (tecnicosRes.data && tecnicosRes.data.length > 0) {
+      mockStore.tecnicos = tecnicosRes.data.map((tec: any) => ({
+        id_tecnico: tec.id_tecnico,
+        id_taller: tec.id_taller,
+        nom_1: tec.nom_1,
+        nom_2: tec.nom_2,
+        apellido_1: tec.apellido_1,
+        apellido_2: tec.apellido_2,
+        email: tec.email,
+        password: tec.password_hash || "tecnico123",
+        telefono: tec.telefono,
+        disponible: tec.disponible ?? true,
+        especialidadIds: [1, 2],
+      }));
+    }
+
+    // 3. Usuarios / Clientes
+    if (usuariosRes.data && usuariosRes.data.length > 0) {
+      mockStore.usuarios = usuariosRes.data.map((u: any) => ({
+        id_usuario: u.id_usuario,
+        nom_1: u.nom_1,
+        nom_2: u.nom_2,
+        apellido_1: u.apellido_1,
+        apellido_2: u.apellido_2,
+        email: u.email,
+        password: u.password_hash || "cliente123",
+        telefono: u.telefono,
+        role: u.role || "CLIENTE",
+        datos_fiscales: u.datos_fiscales as any,
+        metodos_pago: (u.metodos_pago as any) || [],
+      }));
+    }
+
+    // 4. Equipos
+    if (equiposRes.data && equiposRes.data.length > 0) {
+      mockStore.equipos = equiposRes.data.map((eq: any) => ({
+        id_equipo: eq.id_equipo,
+        id_usuario: eq.id_usuario,
+        id_tipo: eq.id_tipo,
+        marca: eq.marca,
+        modelo: eq.modelo,
+        numero_serie: eq.numero_serie,
+        descripcion: eq.descripcion,
+        codigo_qr: eq.codigo_qr || `LFX-EQ-${eq.id_equipo}`,
+      }));
+    }
+
+    // 5. Servicios / Órdenes
+    if (serviciosRes.data && serviciosRes.data.length > 0) {
+      mockStore.servicios = serviciosRes.data.map((s: any) => ({
+        id_service: s.id_service,
+        id_cliente: s.id_cliente,
+        id_taller: s.id_taller,
+        id_tecnico: s.id_tecnico,
+        id_direccion: s.id_direccion || 1,
+        id_especialidad: 1,
+        id_equipo: s.id_equipo,
+        problema_reportado: s.problema_reportado,
+        diagnostico_tecnico: s.diagnostico_tecnico,
+        costo_total: Number(s.costo_total || 0),
+        fecha_creacion: new Date(s.fecha_creacion),
+        pagado: Boolean(s.pagado),
+        metodo_pago: (s.metodo_pago as any) || "Tarjeta",
+        garantia_dias: s.garantia_dias || 90,
+        codigo_qr: s.codigo_qr || `LFX-SRV-${s.id_service}`,
+        modalidad: (s.modalidad as any) || "DOMICILIO",
+        cita_fecha: s.cita_fecha,
+        cita_hora: s.cita_hora,
+        codigo_cita: s.codigo_cita,
+        pin_seguridad: s.pin_seguridad || "1234",
+        pin_verificado: Boolean(s.pin_verificado),
+        pin_verificado_en: s.pin_verificado_en ? new Date(s.pin_verificado_en) : null,
+        eta_estimada: s.eta_estimada,
+        checklist_recepcion: s.checklist_recepcion as any,
+        cotizacion_desglose: (s.cotizacion_desglose as any) || [],
+        evidencias: (s.evidencias as any) || [],
+        es_garantia: Boolean(s.es_garantia),
+        id_servicio_origen: s.servicio_origen_id,
+      }));
+    }
+
+    // 6. Citas
+    if (citasRes.data && citasRes.data.length > 0) {
+      mockStore.citas = citasRes.data.map((c: any) => ({
+        id_cita: c.id_cita,
+        id_usuario: c.id_usuario,
+        id_taller: c.id_taller,
+        modalidad: (c.modalidad as any) || "DOMICILIO",
+        dispositivo: c.dispositivo,
+        falla: c.falla,
+        fecha: c.fecha,
+        hora: c.hora,
+        estimado_min: Number(c.estimado_min || 0),
+        estimado_max: Number(c.estimado_max || 0),
+        estado: (c.estado as any) || "CONFIRMADA",
+        codigo: c.codigo || `CIT-${c.id_cita}`,
+        creada_en: new Date(c.creada_en),
+      }));
+    }
+
+    // 7. Refacciones
+    if (refaccionesRes.data && refaccionesRes.data.length > 0) {
+      mockStore.refacciones_taller = refaccionesRes.data.map((r: any) => ({
+        id_refaccion: r.id_refaccion,
+        id_taller: r.id_taller,
+        sku: r.sku,
+        nombre: r.nombre,
+        categoria: (r.categoria as any) || "General",
+        compatibilidad: r.compatibilidad || "",
+        stock: r.stock,
+        stock_minimo: r.stock_minimo,
+        costo_unitario: Number(r.costo_unitario || 0),
+        precio_sugerido: Number(r.precio_sugerido || 0),
+        ubicacion_estante: r.ubicacion_estante || "A-1",
+      }));
+    }
+
+    // 8. Historial de estados
+    if (historialRes.data && historialRes.data.length > 0) {
+      mockStore.historial_estados = historialRes.data.map((h: any) => ({
+        id_historial: h.id_historial,
+        id_servicio: h.id_servicio,
+        estado: h.estado,
+        fecha_hora: new Date(h.fecha_hora),
+        ubicacion_gps_tecnico: h.ubicacion_gps_tecnico,
+        detalle: h.nota,
+      }));
+    }
+
+    // 9. Mensajes de chat
+    if (mensajesRes.data && mensajesRes.data.length > 0) {
+      mockStore.mensajes_chat = mensajesRes.data.map((m: any) => ({
+        id_mensaje: m.id_mensaje,
+        id_servicio: m.id_servicio,
+        remitente_tipo: m.remitente_tipo,
+        mensaje: m.mensaje,
+        imagen_url: m.adjunto_url,
+        fecha_envio: new Date(m.fecha_envio),
+      }));
+    }
+
+    lastSyncTime = now;
+  } catch (err) {
+    console.warn("Aviso: No se pudo completar la sincronización con Supabase:", err);
+  }
+}

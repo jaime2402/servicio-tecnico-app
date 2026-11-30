@@ -529,13 +529,31 @@ export async function PATCH(
       );
     }
 
+    // Regla de asignación: Únicamente el usuario con rol TALLER (dueño de la sucursal) o ADMIN puede asignar un técnico
+    let assignedTechId: number | undefined = undefined;
+    if (typeof body.idTecnico === "number") {
+      if (role !== "TALLER" && role !== "ADMIN") {
+        return NextResponse.json(
+          { error: "Acceso denegado: Únicamente el taller puede asignar un técnico a este servicio." },
+          { status: 403 }
+        );
+      }
+      if (role === "TALLER" && servicioRaw.id_taller !== userId) {
+        return NextResponse.json(
+          { error: "No puedes asignar técnicos a una orden que no pertenece a tu sucursal." },
+          { status: 403 }
+        );
+      }
+      assignedTechId = body.idTecnico;
+    }
+
     registrarCambioEstadoServicio({
       idServicio,
       nuevoEstado,
       actor: role,
       costo: typeof body.costo === "number" ? body.costo : undefined,
       diagnostico: typeof body.diagnostico === "string" ? body.diagnostico : undefined,
-      idTecnico: typeof body.idTecnico === "number" ? body.idTecnico : undefined,
+      idTecnico: assignedTechId,
       notaPersonalizada: typeof body.nota === "string" ? body.nota : undefined,
     });
 

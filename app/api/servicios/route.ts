@@ -14,6 +14,7 @@ import {
 } from "@/lib/qr-links";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export async function POST(request: Request) {
   try {
@@ -181,6 +182,118 @@ export async function POST(request: Request) {
       id_servicio_origen: origenId && !isNaN(origenId) ? origenId : null,
     };
 
+    const detalleInicial = isGarantia
+      ? `Reingreso bajo Garantía Digital LinkFix (costo $0 MXN)${
+          origenId ? ` vinculado a la orden #${origenId}` : ""
+        }. Atención prioritaria en ${tallerValido?.razon_social || "sucursal"}.`
+      : hasCita
+        ? `Orden y cita #${codigoCita} registradas (${modalidadClean}) para ${cita_fecha} a las ${cita_hora} h en ${tallerValido?.razon_social || "sucursal"}.`
+        : `Solicitud registrada (${modalidadClean}) con código QR único y PIN de seguridad.`;
+
+    // Persistencia directa en base de datos Supabase
+    try {
+      const sb = getServiceSupabase();
+
+      // 1. Asegurar equipo en Supabase si no existe
+      let finalEquipoId = equipoVinculado.id_equipo;
+      const { data: dbEq } = await sb
+        .from("equipos")
+        .select("id_equipo")
+        .eq("id_equipo", finalEquipoId)
+        .maybeSingle();
+
+      if (!dbEq) {
+        const { data: insEq } = await sb
+          .from("equipos")
+          .insert({
+            id_usuario: userId,
+            id_tipo: equipoVinculado.id_tipo || 1,
+            marca: equipoVinculado.marca,
+            modelo: equipoVinculado.modelo,
+            numero_serie: equipoVinculado.numero_serie,
+            descripcion: equipoVinculado.descripcion,
+            codigo_qr: equipoVinculado.codigo_qr,
+          })
+          .select("id_equipo")
+          .single();
+        if (insEq?.id_equipo) {
+          finalEquipoId = insEq.id_equipo;
+          equipoVinculado.id_equipo = finalEquipoId;
+        }
+      }
+
+      // 2. Asegurar dirección en Supabase
+      let finalDirId = nuevaDireccion.id_direccion;
+      const { data: insDir } = await sb
+        .from("direcciones")
+        .insert({
+          id_usuario: userId,
+          calle_numero: nuevaDireccion.calle_numero,
+          coordenadas_gps: nuevaDireccion.coordenadas_gps,
+        })
+        .select("id_direccion")
+        .single();
+      if (insDir?.id_direccion) {
+        finalDirId = insDir.id_direccion;
+        nuevaDireccion.id_direccion = finalDirId;
+      }
+
+      // 3. Insertar orden en tabla servicios de Supabase (id_tecnico: null obligatoriamente)
+      const { data: insServicio, error: errServicio } = await sb
+        .from("servicios")
+        .insert({
+          id_cliente: userId,
+          id_taller: tallerValido?.id_taller || 1,
+          id_tecnico: null, // Regla de negocio: Únicamente el taller asigna técnico
+          id_equipo: finalEquipoId,
+          id_direccion: finalDirId,
+          problema_reportado: nuevoServicio.problema_reportado,
+          costo_total: 0,
+          pagado: isGarantia,
+          modalidad: modalidadClean,
+          cita_fecha: hasCita ? String(cita_fecha) : null,
+          cita_hora: hasCita ? String(cita_hora) : null,
+          codigo_cita: codigoCita,
+          pin_seguridad: nuevoServicio.pin_seguridad,
+          codigo_qr: nuevoServicio.codigo_qr,
+          checklist_recepcion: cleanChecklist as any,
+          cotizacion_desglose: [],
+          evidencias: cleanEvidencias as any,
+          es_garantia: isGarantia,
+          servicio_origen_id: origenId,
+        })
+        .select()
+        .single();
+
+      if (insServicio) {
+        nuevoServicio.id_service = insServicio.id_service;
+
+        // Historial inicial en Supabase
+        await sb.from("historial_estados").insert({
+          id_servicio: insServicio.id_service,
+          estado: "RECIBIDO",
+          nota: detalleInicial,
+        });
+
+        // Cita en Supabase si se agendó
+        if (hasCita && codigoCita) {
+          await sb.from("citas").insert({
+            id_usuario: userId,
+            id_taller: tallerValido?.id_taller || 1,
+            modalidad: modalidadClean,
+            dispositivo: `${equipoVinculado.marca} ${equipoVinculado.modelo}`,
+            falla: nuevoServicio.problema_reportado,
+            fecha: String(cita_fecha),
+            hora: String(cita_hora),
+            codigo: codigoCita,
+            estado: "CONFIRMADA",
+          });
+        }
+      }
+    } catch (dbErr) {
+      console.warn("Aviso: Registro guardado localmente, sincronización pendiente con Supabase:", dbErr);
+    }
+
     mockStore.servicios.push(nuevoServicio);
 
     if (hasCita && codigoCita) {
@@ -200,14 +313,6 @@ export async function POST(request: Request) {
         creada_en: new Date(),
       });
     }
-
-    const detalleInicial = isGarantia
-      ? `Reingreso bajo Garantía Digital LinkFix (costo $0 MXN)${
-          origenId ? ` vinculado a la orden #${origenId}` : ""
-        }. Atención prioritaria en ${tallerValido?.razon_social || "sucursal"}.`
-      : hasCita
-        ? `Orden y cita #${codigoCita} registradas (${modalidadClean}) para ${cita_fecha} a las ${cita_hora} h en ${tallerValido?.razon_social || "sucursal"}.`
-        : `Solicitud registrada (${modalidadClean}) con código QR único y PIN de seguridad.`;
 
     mockStore.historial_estados.push({
       id_historial: getNextId(mockStore.historial_estados, (h) => h.id_historial),

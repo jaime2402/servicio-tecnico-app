@@ -10,6 +10,7 @@ import {
   mockStore,
   type AnuncioTaller,
 } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -167,6 +168,30 @@ export async function POST(request: Request) {
     };
 
     mockStore.anuncios.push(nuevo);
+
+    // Persistencia directa en anuncios_taller de Supabase
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbAnuncio } = await sb
+        .from("anuncios_taller")
+        .insert({
+          id_taller: tallerId,
+          titulo: nuevo.titulo,
+          descripcion: nuevo.descripcion,
+          etiqueta_promo: nuevo.etiqueta_promo,
+          categoria: nuevo.categoria as any,
+          imagen_url: nuevo.imagen_url,
+          vigencia_hasta: nuevo.vigencia_hasta.toISOString(),
+          activo: nuevo.activo,
+        })
+        .select()
+        .single();
+      if (dbAnuncio?.id_anuncio) {
+        nuevo.id_anuncio = dbAnuncio.id_anuncio;
+      }
+    } catch (dbErr) {
+      console.warn("Aviso guardando anuncio en Supabase:", dbErr);
+    }
 
     return NextResponse.json(
       {

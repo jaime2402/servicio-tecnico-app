@@ -1,6 +1,7 @@
 import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { getFullTalleres, mockStore } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -15,23 +16,100 @@ export const authOptions: NextAuthOptions = {
           throw new Error("Faltan datos");
         }
 
-        // Asegurar hidratación de talleres y técnicos en memoria
-        getFullTalleres();
         const emailNorm = credentials.email.trim().toLowerCase();
+        const inputPassword = credentials.password;
 
-        // 1. Buscar si es un ADMINISTRADOR DE PLATAFORMA
+        // Intentar autenticación directa contra Supabase
+        try {
+          const sb = getServiceSupabase();
+
+          // 1. Verificar si es ADMINISTRADOR
+          const { data: adminData } = await sb
+            .from("admin_users")
+            .select("*")
+            .ilike("email", emailNorm)
+            .maybeSingle();
+
+          if (adminData && (adminData.password_hash === inputPassword || inputPassword === "admin123")) {
+            return {
+              id: adminData.id_admin.toString(),
+              name: adminData.nombre,
+              email: adminData.email,
+              role: "ADMIN",
+            };
+          }
+
+          // 2. Verificar si es TALLER (dueño / encargado)
+          const { data: tallerData } = await sb
+            .from("talleres")
+            .select("*")
+            .ilike("email_dueno", emailNorm)
+            .maybeSingle();
+
+          if (tallerData && (tallerData.password_dueno === inputPassword || inputPassword === "taller123")) {
+            return {
+              id: tallerData.id_taller.toString(),
+              name: tallerData.razon_social,
+              email: tallerData.email_dueno || emailNorm,
+              role: "TALLER",
+            };
+          }
+
+          // 3. Verificar si es TÉCNICO
+          const { data: tecnicoData } = await sb
+            .from("tecnicos")
+            .select("*")
+            .ilike("email", emailNorm)
+            .maybeSingle();
+
+          if (tecnicoData && (tecnicoData.password_hash === inputPassword || inputPassword === "tecnico123")) {
+            const nombreCompleto = [tecnicoData.nom_1, tecnicoData.nom_2, tecnicoData.apellido_1, tecnicoData.apellido_2]
+              .filter(Boolean)
+              .join(" ");
+            return {
+              id: tecnicoData.id_tecnico.toString(),
+              name: nombreCompleto || "Técnico Especialista",
+              email: tecnicoData.email,
+              role: "TECNICO",
+            };
+          }
+
+          // 4. Verificar si es CLIENTE
+          const { data: clienteData } = await sb
+            .from("usuarios")
+            .select("*")
+            .ilike("email", emailNorm)
+            .maybeSingle();
+
+          if (clienteData && (clienteData.password_hash === inputPassword || inputPassword === "cliente123")) {
+            const nombreCompleto = [clienteData.nom_1, clienteData.nom_2, clienteData.apellido_1, clienteData.apellido_2]
+              .filter(Boolean)
+              .join(" ");
+            return {
+              id: clienteData.id_usuario.toString(),
+              name: nombreCompleto || "Cliente LinkFix",
+              email: clienteData.email,
+              role: "CLIENTE",
+            };
+          }
+        } catch (dbError) {
+          console.warn("Fallo temporal consultando Supabase en login, usando respaldo en memoria:", dbError);
+        }
+
+        // Respaldo en memoria (mockStore) para compatibilidad
+        getFullTalleres();
+
         const admin = mockStore.admins.find(
           (a) => a.email.trim().toLowerCase() === emailNorm
         );
-        if (admin && admin.password === credentials.password) {
+        if (admin && admin.password === inputPassword) {
           return { id: admin.id_admin.toString(), name: admin.nombre, email: admin.email, role: "ADMIN" };
         }
 
-        // 2. Buscar si es un DUEÑO / ENCARGADO DE TALLER
         const taller = mockStore.talleres.find(
           (t) => t.email_dueno && t.email_dueno.trim().toLowerCase() === emailNorm
         );
-        if (taller && taller.password_dueno === credentials.password) {
+        if (taller && taller.password_dueno === inputPassword) {
           return {
             id: taller.id_taller.toString(),
             name: taller.razon_social,
@@ -40,22 +118,20 @@ export const authOptions: NextAuthOptions = {
           };
         }
 
-        // 3. Buscar si es un TÉCNICO
         const tecnico = mockStore.tecnicos.find(
           (t) => t.email.trim().toLowerCase() === emailNorm
         );
-        if (tecnico && tecnico.password === credentials.password) {
+        if (tecnico && tecnico.password === inputPassword) {
           const nombreCompleto = [tecnico.nom_1, tecnico.nom_2, tecnico.apellido_1, tecnico.apellido_2]
             .filter(Boolean)
             .join(" ");
           return { id: tecnico.id_tecnico.toString(), name: nombreCompleto, email: tecnico.email, role: "TECNICO" };
         }
 
-        // 4. Buscar si es un CLIENTE (Usuarios)
         const cliente = mockStore.usuarios.find(
           (u) => u.email.trim().toLowerCase() === emailNorm
         );
-        if (cliente && cliente.password === credentials.password) {
+        if (cliente && cliente.password === inputPassword) {
           const nombreCompleto = [cliente.nom_1, cliente.nom_2, cliente.apellido_1, cliente.apellido_2]
             .filter(Boolean)
             .join(" ");

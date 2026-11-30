@@ -10,6 +10,7 @@ import {
   type CategoriaRefaccion,
   type RefaccionTaller,
 } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +101,32 @@ export async function POST(request: Request) {
 
     mockStore.refacciones_taller.push(nueva);
 
+    // Persistencia directa en Supabase
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbRef } = await sb
+        .from("refacciones_taller")
+        .insert({
+          id_taller: tallerId,
+          sku: nueva.sku,
+          nombre: nueva.nombre,
+          categoria: nueva.categoria as any,
+          compatibilidad: nueva.compatibilidad,
+          stock: nueva.stock,
+          stock_minimo: nueva.stock_minimo,
+          costo_unitario: nueva.costo_unitario,
+          precio_sugerido: nueva.precio_sugerido,
+          ubicacion_estante: nueva.ubicacion_estante,
+        })
+        .select()
+        .single();
+      if (dbRef?.id_refaccion) {
+        nueva.id_refaccion = dbRef.id_refaccion;
+      }
+    } catch (err) {
+      console.warn("Aviso guardando refacción en Supabase:", err);
+    }
+
     return NextResponse.json(
       {
         success: true,
@@ -136,6 +163,18 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: "Refacción no encontrada." }, { status: 404 });
       }
       ref.stock = Math.max(0, Math.min(999, ref.stock + (isNaN(delta) ? 0 : delta)));
+
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("refacciones_taller")
+          .update({ stock: ref.stock })
+          .eq("id_refaccion", idRef)
+          .eq("id_taller", tallerId);
+      } catch (err) {
+        console.warn("Aviso actualizando stock en Supabase:", err);
+      }
+
       return NextResponse.json({
         success: true,
         refaccion: ref,
@@ -247,5 +286,17 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "Refacción no encontrada." }, { status: 404 });
   }
   mockStore.refacciones_taller!.splice(idx, 1);
+
+  try {
+    const sb = getServiceSupabase();
+    await sb
+      .from("refacciones_taller")
+      .delete()
+      .eq("id_refaccion", idRef)
+      .eq("id_taller", tallerId);
+  } catch (err) {
+    console.warn("Aviso eliminando refacción en Supabase:", err);
+  }
+
   return NextResponse.json({ success: true });
 }
