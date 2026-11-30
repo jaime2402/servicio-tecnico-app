@@ -1,0 +1,199 @@
+import {
+  getFullServicios,
+  getFullTalleres,
+  mockStore,
+  registrarCambioEstadoServicio,
+} from "@/lib/mock-data";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import TecnicoDashboardClient, {
+  type TecnicoActionResult,
+  type TecnicoOrderItem,
+} from "@/components/dashboard/TecnicoDashboardClient";
+
+export const dynamic = "force-dynamic";
+
+const ALLOWED_TECH_TRANSITIONS: Record<string, string[]> = {
+  RECIBIDO: ["EN CAMINO", "REALIZANDO COTIZACIÓN"],
+  PENDIENTE: ["EN CAMINO", "REALIZANDO COTIZACIÓN"],
+  ASIGNADO: ["EN CAMINO", "REALIZANDO COTIZACIÓN"],
+  "TÉCNICO ASIGNADO": ["EN CAMINO", "REALIZANDO COTIZACIÓN"],
+  "EN CAMINO": ["REALIZANDO COTIZACIÓN"],
+  "REALIZANDO COTIZACIÓN": ["ESPERANDO COTIZACIÓN"],
+  "COTIZACIÓN ACEPTADA": ["REPARANDO"],
+  REPARANDO: ["FINALIZADO"],
+};
+
+function mapOrder(s: ReturnType<typeof getFullServicios>[number]): TecnicoOrderItem {
+  return {
+    id_service: s.id_service,
+    marca: s.equipos.marca,
+    modelo: s.equipos.modelo,
+    tipoEquipo: s.equipos.tipos_equipo?.nombre_tipo || "Dispositivo",
+    clienteNombre: `${s.usuarios.nom_1} ${s.usuarios.apellido_1}`,
+    telefonoCliente: s.usuarios.telefono || null,
+    direccion: s.direcciones.colonia
+      ? `${s.direcciones.calle_numero}, ${s.direcciones.colonia}`
+      : s.direcciones.calle_numero,
+    coordenadasGps: s.direcciones.coordenadas_gps || null,
+    problema: s.problema_reportado,
+    diagnosticoTecnico: s.diagnostico_tecnico,
+    estadoActual: s.historial_estados[0]?.estado || "TÉCNICO ASIGNADO",
+    costoTotal: Number(s.costo_total || 0),
+    codigoQrEquipo: s.equipos.codigo_qr,
+    tienePin: Boolean(s.pin_seguridad || s.id_service),
+    pinVerificado: Boolean(s.pin_verificado),
+    modalidad: s.modalidad || "DOMICILIO",
+    citaFecha: s.cita_fecha || null,
+    citaHora: s.cita_hora || null,
+    etaEstimada: s.eta_estimada || null,
+    esGarantia: Boolean(s.es_garantia),
+    idServicioOrigen: s.id_servicio_origen || null,
+    evidenciasCount: (s.evidencias || []).length,
+    evidenciasClienteCount: (s.evidencias || []).filter((e) => e.etapa === "CLIENTE").length,
+    evidenciasEntregaCount: (s.evidencias || []).filter((e) => e.etapa === "DESPUES").length,
+    checklistRecepcion: s.checklist_recepcion || null,
+    pagado: Boolean(s.pagado),
+  };
+}
+
+export default async function TecnicoDashboard() {
+  const talleres = getFullTalleres();
+  const session = await getServerSession(authOptions);
+  const user = session?.user as
+    | { id: string; role: string; name?: string | null }
+    | undefined;
+
+  if (!user || user.role !== "TECNICO") {
+    redirect("/login");
+  }
+
+  const techId = parseInt(user.id, 10);
+  const tecnicoActual = mockStore.tecnicos.find((t) => t.id_tecnico === techId);
+
+  // Puerta de vinculación: si el técnico todavía no pertenece a ninguna sucursal aprobada,
+  // dirigirlo a la pantalla de selección de sucursal y espera de aprobación.
+  if (!tecnicoActual?.id_taller) {
+    redirect("/tecnico/vincular");
+  }
+
+  const tallerActual =
+    talleres.find((t) => t.id_taller === tecnicoActual.id_taller) || null;
+
+  const todosServicios = getFullServicios();
+  const servicios: TecnicoOrderItem[] = todosServicios
+    .filter((s) => s.id_tecnico === techId)
+    .map(mapOrder);
+
+  // Cola abierta de la propia sucursal (órdenes sin técnico que puede tomar en 1 clic)
+  const colaTaller: TecnicoOrderItem[] = todosServicios
+    .filter((s) => {
+      if (s.id_taller !== tecnicoActual.id_taller || s.id_tecnico !== null) return false;
+      const st = (s.historial_estados[0]?.estado || "RECIBIDO").toUpperCase();
+      return st !== "CANCELADO" && st !== "FINALIZADO" && st !== "COMPLETADO";
+    })
+    .map(mapOrder);
+
+  async function actualizarEstado(formData: FormData): Promise<TecnicoActionResult> {
+    "use server";
+
+    const actionSession = await getServerSession(authOptions);
+    const actionUser = actionSession?.user as
+      | { id?: string; role?: string }
+      | undefined;
+
+    if (!actionUser?.id || actionUser.role !== "TECNICO") {
+      return {
+        ok: false,
+        message: "Tu sesión de especialista expiró. Inicia sesión nuevamente.",
+      };
+    }
+
+    const activeTechId = parseInt(actionUser.id, 10);
+    const id_servicio = parseInt(String(formData.get("id_servicio") || ""), 10);
+    const nuevo_estado = String(formData.get("nuevo_estado") || "").trim().toUpperCase();
+    const costoRaw = String(formData.get("costo") || "").trim();
+    const detallesRaw = String(formData.get("detalles") || "").trim();
+
+    if (!nuevo_estado || isNaN(id_servicio)) {
+      return { ok: false, message: "Faltan datos válidos para actualizar la orden." };
+    }
+
+    const servicio = mockStore.servicios.find((s) => s.id_service === id_servicio);
+    if (!servicio || servicio.id_tecnico !== activeTechId) {
+      return {
+        ok: false,
+        message: "No tienes permisos para modificar esta orden de servicio.",
+      };
+    }
+
+    const ultimoHistorial = mockStore.historial_estados
+      .filter((h) => h.id_servicio === id_servicio)
+      .sort((a, b) => b.fecha_hora.getTime() - a.fecha_hora.getTime())[0];
+    const estadoActual = (ultimoHistorial?.estado || "TÉCNICO ASIGNADO").toUpperCase();
+
+    const permitidos = ALLOWED_TECH_TRANSITIONS[estadoActual] || [];
+    if (!permitidos.includes(nuevo_estado)) {
+      return {
+        ok: false,
+        message: `No se puede pasar de "${estadoActual}" a "${nuevo_estado}". Recarga para ver el estado actual.`,
+      };
+    }
+
+    let costoNum: number | undefined;
+    let diagnosticoVal: string | undefined;
+
+    if (nuevo_estado === "ESPERANDO COTIZACIÓN") {
+      costoNum = parseFloat(costoRaw);
+      if (isNaN(costoNum) || costoNum <= 0 || costoNum > 200000) {
+        return {
+          ok: false,
+          message: "Ingresa un monto estimado válido entre $1 y $200,000 MXN.",
+        };
+      }
+      if (detallesRaw.length < 5) {
+        return {
+          ok: false,
+          message: "Describe el diagnóstico y las piezas requeridas (mínimo 5 caracteres).",
+        };
+      }
+      diagnosticoVal = detallesRaw;
+    }
+
+    registrarCambioEstadoServicio({
+      idServicio: id_servicio,
+      nuevoEstado: nuevo_estado,
+      actor: "TECNICO",
+      costo: costoNum,
+      diagnostico: diagnosticoVal,
+    });
+
+    revalidatePath("/tecnico");
+    revalidatePath("/tecnico/agenda");
+    revalidatePath("/tecnico/historial");
+    revalidatePath("/tecnico/mensajes");
+    revalidatePath("/cliente");
+    revalidatePath(`/cliente/servicio/${id_servicio}`);
+    revalidatePath("/taller");
+    revalidatePath("/admin");
+
+    return {
+      ok: true,
+      nuevoEstado: nuevo_estado,
+      message: `Orden #${id_servicio} actualizada a ${nuevo_estado}.`,
+    };
+  }
+
+  return (
+    <TecnicoDashboardClient
+      servicios={servicios}
+      colaTaller={colaTaller}
+      initialDisponible={tecnicoActual ? Boolean(tecnicoActual.disponible) : true}
+      tallerNombre={tallerActual?.razon_social || null}
+      tallerHorario={tallerActual?.horario || null}
+      actualizarEstado={actualizarEstado}
+    />
+  );
+}
