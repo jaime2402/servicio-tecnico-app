@@ -487,6 +487,12 @@ export default function DashboardShell({
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
+  const [sidebarTooltip, setSidebarTooltip] = useState<{
+    label: string;
+    badge?: string;
+    top: number;
+    left: number;
+  } | null>(null);
   const [drawerPath, setDrawerPath] = useState<string | null>(null);
   const drawerOpen = drawerPath === pathname;
   const setDrawerOpen = (open: boolean) => setDrawerPath(open ? pathname : null);
@@ -531,6 +537,22 @@ export default function DashboardShell({
       window.location.assign("/login");
     }
   };
+
+  const showTooltip = (
+    el: HTMLElement | null,
+    label: string,
+    badge?: string
+  ) => {
+    if (!el || !collapsed) return;
+    const rect = el.getBoundingClientRect();
+    setSidebarTooltip({
+      label,
+      badge,
+      top: rect.top + rect.height / 2,
+      left: rect.right + 10,
+    });
+  };
+  const hideTooltip = () => setSidebarTooltip(null);
 
   const renderSidebarBody = (mode: "rail" | "drawer") => {
     const isCollapsed = mode === "rail" && collapsed;
@@ -685,7 +707,23 @@ export default function DashboardShell({
                       <li key={`${group.label}-${item.label}`}>
                         <Link
                           href={item.href}
-                          title="Se desbloquea al ser aceptado por una sucursal"
+                          aria-label={isCollapsed ? item.label : undefined}
+                          onMouseEnter={(e) =>
+                            isCollapsed &&
+                            showTooltip(
+                              e.currentTarget,
+                              `${item.label} · Se desbloquea al ser aceptado`
+                            )
+                          }
+                          onMouseLeave={hideTooltip}
+                          onFocus={(e) =>
+                            isCollapsed &&
+                            showTooltip(
+                              e.currentTarget,
+                              `${item.label} · Se desbloquea al ser aceptado`
+                            )
+                          }
+                          onBlur={hideTooltip}
                           className={cn(
                             "flex items-center gap-2.5 rounded-lg text-[13px] opacity-50 hover:opacity-75 transition-opacity",
                             mode === "drawer"
@@ -714,7 +752,15 @@ export default function DashboardShell({
                       <Link
                         href={item.href}
                         aria-current={isActive ? "page" : undefined}
-                        title={isCollapsed ? item.label : undefined}
+                        aria-label={isCollapsed ? item.label : undefined}
+                        onMouseEnter={(e) =>
+                          isCollapsed && showTooltip(e.currentTarget, item.label, item.badge)
+                        }
+                        onMouseLeave={hideTooltip}
+                        onFocus={(e) =>
+                          isCollapsed && showTooltip(e.currentTarget, item.label, item.badge)
+                        }
+                        onBlur={hideTooltip}
                         className={cn(
                           "group relative flex items-center gap-2.5 rounded-lg text-[13px] transition-colors duration-150",
                           mode === "drawer" ? "h-11 px-3" : isCollapsed ? "h-9 justify-center px-0" : "h-9 px-2.5",
@@ -801,7 +847,15 @@ export default function DashboardShell({
                       ? "/taller/configuracion"
                       : "/admin/configuracion"
               }
-              title="Configuración de cuenta y temas"
+              aria-label="Configuración de cuenta y temas"
+              onMouseEnter={(e) =>
+                isCollapsed && showTooltip(e.currentTarget, "Configuración de cuenta y temas")
+              }
+              onMouseLeave={hideTooltip}
+              onFocus={(e) =>
+                isCollapsed && showTooltip(e.currentTarget, "Configuración de cuenta y temas")
+              }
+              onBlur={hideTooltip}
               className={cn(
                 "flex min-w-0 items-center gap-2 rounded-lg p-1 hover:bg-muted/70 transition-colors",
                 isCollapsed ? "justify-center" : "flex-1"
@@ -825,7 +879,10 @@ export default function DashboardShell({
             {mode === "rail" && (
               <button
                 type="button"
-                onClick={() => setCollapsed((v) => !v)}
+                onClick={() => {
+                  setSidebarTooltip(null);
+                  setCollapsed((v) => !v);
+                }}
                 aria-label={isCollapsed ? "Expandir barra lateral" : "Colapsar barra lateral"}
                 aria-expanded={!collapsed}
                 className="p-1.5 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer shrink-0"
@@ -960,6 +1017,22 @@ export default function DashboardShell({
             </button>
           </div>
         </header>
+
+        {/* Tooltip propio adaptado al tema activo cuando la barra lateral está colapsada */}
+        {collapsed && sidebarTooltip && (
+          <div
+            role="tooltip"
+            style={{ top: sidebarTooltip.top, left: sidebarTooltip.left }}
+            className="hidden lg:flex fixed z-50 -translate-y-1/2 items-center gap-2 rounded-xl border border-border bg-popover px-3 py-1.5 text-xs font-semibold text-popover-foreground shadow-lg pointer-events-none whitespace-nowrap animate-in fade-in-0 zoom-in-95 duration-150"
+          >
+            <span>{sidebarTooltip.label}</span>
+            {sidebarTooltip.badge && (
+              <span className="rounded-full bg-primary/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-primary">
+                {sidebarTooltip.badge}
+              </span>
+            )}
+          </div>
+        )}
 
         <CommandPaletteModal
           open={cmdOpen}
