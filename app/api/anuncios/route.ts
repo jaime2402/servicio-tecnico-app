@@ -11,7 +11,7 @@ import {
   type AnuncioTaller,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
-import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -224,23 +224,83 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json();
+
+    // Tracking en lote de impresiones desde Portal Cliente
+    if (body.action === "REGISTRAR_VISTAS" && Array.isArray(body.ids)) {
+      const uniqueIds = Array.from(
+        new Set(
+          body.ids
+            .map((x: unknown) => parseInt(String(x), 10))
+            .filter((n: number) => !isNaN(n) && n > 0)
+        )
+      ) as number[];
+      const sb = getServiceSupabase();
+      await Promise.all(
+        uniqueIds.map(async (adId) => {
+          const ad = (mockStore.anuncios || []).find((a) => a.id_anuncio === adId);
+          if (!ad) return;
+          ad.vistas += 1;
+          try {
+            await sb
+              .from("anuncios_taller")
+              .update({ vistas: ad.vistas })
+              .eq("id_anuncio", adId);
+          } catch {
+            // silencioso
+          }
+        })
+      );
+      invalidateSyncCache();
+      return NextResponse.json({ success: true, count: uniqueIds.length });
+    }
+
     const idAnuncio = parseInt(String(body.id_anuncio || ""), 10);
     const anuncio = (mockStore.anuncios || []).find((a) => a.id_anuncio === idAnuncio);
     if (!anuncio) {
       return NextResponse.json({ error: "Anuncio no encontrado" }, { status: 404 });
     }
 
-    // Tracking de clics/vistas desde Portal Cliente
+    // Tracking de clics/vistas/solicitudes desde Portal Cliente (persistido en Supabase)
     if (body.action === "REGISTRAR_CLIC") {
       anuncio.clics += 1;
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("anuncios_taller")
+          .update({ clics: anuncio.clics })
+          .eq("id_anuncio", idAnuncio);
+      } catch {
+        // silencioso
+      }
+      invalidateSyncCache();
       return NextResponse.json({ success: true, clics: anuncio.clics });
     }
     if (body.action === "REGISTRAR_VISTA") {
       anuncio.vistas += 1;
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("anuncios_taller")
+          .update({ vistas: anuncio.vistas })
+          .eq("id_anuncio", idAnuncio);
+      } catch {
+        // silencioso
+      }
+      invalidateSyncCache();
       return NextResponse.json({ success: true, vistas: anuncio.vistas });
     }
     if (body.action === "REGISTRAR_SOLICITUD") {
       anuncio.solicitudes += 1;
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("anuncios_taller")
+          .update({ solicitudes: anuncio.solicitudes })
+          .eq("id_anuncio", idAnuncio);
+      } catch {
+        // silencioso
+      }
+      invalidateSyncCache();
       return NextResponse.json({ success: true, solicitudes: anuncio.solicitudes });
     }
 

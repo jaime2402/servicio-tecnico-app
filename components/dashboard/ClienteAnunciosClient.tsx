@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useSyncExternalStore } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -58,6 +58,21 @@ export default function ClienteAnunciosClient({
   const [savedIds, setSavedIds] = useState<number[]>([]);
   const [onlySaved, setOnlySaved] = useState(false);
   const [quickViewAd, setQuickViewAd] = useState<PublicAnuncioItem | null>(null);
+
+  const trackedViewsRef = useRef<Set<number>>(new Set());
+
+  useEffect(() => {
+    const unseen = anuncios
+      .map((a) => a.id_anuncio)
+      .filter((id) => !trackedViewsRef.current.has(id));
+    if (unseen.length === 0) return;
+    unseen.forEach((id) => trackedViewsRef.current.add(id));
+    fetch("/api/anuncios", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "REGISTRAR_VISTAS", ids: unseen }),
+    }).catch(() => {});
+  }, [anuncios]);
 
   useEffect(() => {
     try {

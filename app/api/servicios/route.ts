@@ -297,6 +297,15 @@ export async function POST(request: Request) {
       if (insServicio) {
         nuevoServicio.id_service = insServicio.id_service;
 
+        // Incrementar solicitudes generadas del anuncio si el cliente aplicó una promoción
+        if (matchedPromo) {
+          matchedPromo.solicitudes = Number(matchedPromo.solicitudes || 0) + 1;
+          await sb
+            .from("anuncios_taller")
+            .update({ solicitudes: matchedPromo.solicitudes })
+            .eq("id_anuncio", matchedPromo.id_anuncio);
+        }
+
         // Historial inicial en Supabase
         await sb.from("historial_estados").insert({
           id_servicio: insServicio.id_service,

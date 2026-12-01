@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -136,6 +136,25 @@ export default function TallerAnunciosClient({
   const visibilidadActiva = initialVisibilidad;
 
   const [anuncios, setAnuncios] = useState<TallerAdManageItem[]>(initialAnuncios);
+  const [prevInitialAnuncios, setPrevInitialAnuncios] = useState(initialAnuncios);
+  if (initialAnuncios !== prevInitialAnuncios) {
+    setPrevInitialAnuncios(initialAnuncios);
+    setAnuncios(initialAnuncios);
+  }
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        router.refresh();
+      }
+    }, 8000);
+    const onFocus = () => router.refresh();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [router]);
   const [deleteTarget, setDeleteTarget] = useState<TallerAdManageItem | null>(null);
   const [busyAdId, setBusyAdId] = useState<number | null>(null);
 
