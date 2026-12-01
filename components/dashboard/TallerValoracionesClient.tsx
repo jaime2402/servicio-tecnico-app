@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { Calendar, MessageSquare, Star, Wrench, Award } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,7 +27,22 @@ export default function TallerValoracionesClient({
   tallerNombre: string;
   resenas: TallerValoracionItem[];
 }) {
+  const router = useRouter();
   const [starFilter, setStarFilter] = useState<number | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        router.refresh();
+      }
+    }, 6000);
+    const onFocus = () => router.refresh();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [router]);
 
   const stats = useMemo(() => {
     const total = resenas.length;

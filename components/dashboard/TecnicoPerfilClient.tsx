@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
@@ -128,6 +128,46 @@ export default function TecnicoPerfilClient({
   // Reply to review state
   const [replyingId, setReplyingId] = useState<number | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
+  const prevReviewCountRef = useRef(initialProfile.resenas.length);
+
+  const pollProfile = useCallback(async () => {
+    try {
+      const res = await fetch("/api/tecnico/perfil", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data?.perfil) {
+        const nextPerfil = data.perfil as TecnicoPerfilData;
+        if (nextPerfil.resenas.length > prevReviewCountRef.current) {
+          const newest = nextPerfil.resenas[0];
+          toast.success(
+            "¡Nueva reseña recibida!",
+            newest
+              ? `${newest.cliente} te calificó con ${newest.estrellas}★ en la Orden #${newest.id_servicio}.`
+              : "Un cliente acaba de calificar tu servicio."
+          );
+          window.dispatchEvent(new CustomEvent("linkfix:status-updated"));
+        }
+        prevReviewCountRef.current = nextPerfil.resenas.length;
+        setProfile(nextPerfil);
+      }
+    } catch {
+      // silencioso
+    }
+  }, [toast]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void pollProfile();
+      }
+    }, 6000);
+    const onFocus = () => void pollProfile();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [pollProfile]);
   const [savingReply, setSavingReply] = useState(false);
 
   // Profile edit form
