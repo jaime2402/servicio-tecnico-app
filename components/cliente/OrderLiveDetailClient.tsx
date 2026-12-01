@@ -692,7 +692,7 @@ export default function OrderLiveDetailClient({
                     <Button
                       type="button"
                       size="sm"
-                      onClick={() => setPayOpen(true)}
+                      onClick={() => router.push(`/cliente/transacciones?pagar=${order.id_service}`)}
                       className="h-10 px-4 rounded-xl bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold cursor-pointer"
                     >
                       <CreditCard className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
@@ -750,7 +750,7 @@ export default function OrderLiveDetailClient({
                   <Button
                     type="button"
                     size="sm"
-                    onClick={() => setPayOpen(true)}
+                    onClick={() => router.push(`/cliente/transacciones?pagar=${order.id_service}`)}
                     className="h-10 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
                   >
                     <CreditCard className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />

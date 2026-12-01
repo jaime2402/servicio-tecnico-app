@@ -9,8 +9,15 @@ import TransaccionesClient, {
 
 export const dynamic = "force-dynamic";
 
-export default async function HistorialTransaccionesPage() {
+export default async function HistorialTransaccionesPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ pagar?: string }>;
+}) {
   await syncStoreWithSupabase();
+  const sp = searchParams ? await searchParams : undefined;
+  const pagarIdRaw = sp?.pagar ? parseInt(sp.pagar, 10) : NaN;
+  const initialPayOrderId = !isNaN(pagarIdRaw) ? pagarIdRaw : null;
 
   const session = await getServerSession(authOptions);
   const user = session?.user as { id: string; role: string } | undefined;
@@ -51,6 +58,7 @@ export default async function HistorialTransaccionesPage() {
       itemsIniciales={itemsIniciales}
       datosFiscales={usuario?.datos_fiscales || null}
       metodosIniciales={usuario?.metodos_pago || []}
+      initialPayOrderId={initialPayOrderId}
     />
   );
 }

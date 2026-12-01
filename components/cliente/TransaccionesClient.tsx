@@ -77,6 +77,7 @@ interface TransaccionesClientProps {
   itemsIniciales: TransaccionItem[];
   datosFiscales?: DatosFiscales | null;
   metodosIniciales?: MetodoPagoGuardado[];
+  initialPayOrderId?: number | null;
 }
 
 function formatCardNumberPreview(raw: string): string {
@@ -118,6 +119,7 @@ export default function TransaccionesClient({
   itemsIniciales,
   datosFiscales = null,
   metodosIniciales = [],
+  initialPayOrderId = null,
 }: TransaccionesClientProps) {
   const router = useRouter();
   const toast = useToast();
@@ -134,7 +136,11 @@ export default function TransaccionesClient({
 
   // Modales de pago, recibo y tarjeta
   const [receiptItem, setReceiptItem] = useState<TransaccionItem | null>(null);
-  const [payItem, setPayItem] = useState<TransaccionItem | null>(null);
+  const [payItem, setPayItem] = useState<TransaccionItem | null>(() =>
+    initialPayOrderId
+      ? itemsIniciales.find((i) => i.id_service === initialPayOrderId && !i.pagado) || null
+      : null
+  );
   const [payMethod, setPayMethod] = useState<"Tarjeta" | "Transferencia" | "Efectivo">("Tarjeta");
   const [paying, setPaying] = useState(false);
   const [requestingCfdiId, setRequestingCfdiId] = useState<number | null>(null);
