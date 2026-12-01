@@ -105,9 +105,9 @@ function createPulsingPin(
         ? "#10b981"
         : "#059669"
       : selected
-        ? "var(--primary)"
-        : "var(--chart-2)";
-  const ringColor = isPartner ? "#f59e0b" : isPro ? "#10b981" : color;
+        ? "#38bdf8"
+        : "#0ea5e9";
+  const ringColor = isPartner ? "#f59e0b" : isPro ? "#10b981" : "#38bdf8";
   const ring =
     selected || featured
       ? `<span style="position:absolute;inset:${selected ? -8 : -5}px;border-radius:9999px;background:${ringColor};opacity:${selected ? 0.34 : 0.24};${selected || isPartner ? "animation:ping 1.6s cubic-bezier(0,0,0.2,1) infinite;" : ""}"></span>`
