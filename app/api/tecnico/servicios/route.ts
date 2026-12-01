@@ -7,6 +7,7 @@ import {
   mockStore,
   registrarCambioEstadoServicio,
 } from "@/lib/mock-data";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -45,6 +46,7 @@ function serializeTechOrder(s: ReturnType<typeof getFullServicios>[number]) {
 }
 
 export async function GET() {
+  await syncStoreWithSupabase();
   getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
@@ -87,6 +89,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    await syncStoreWithSupabase();
     getFullTalleres();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
@@ -137,6 +140,7 @@ export async function POST(request: Request) {
         notaPersonalizada: `${tecnico.nom_1} ${tecnico.apellido_1} tomó la orden desde la cola de ${taller?.razon_social || "su sucursal"}.`,
       });
 
+      invalidateSyncCache();
       return NextResponse.json({
         success: true,
         message: `¡Orden #${idServicio} tomada! Ya aparece en tu Ruta de Servicios.`,

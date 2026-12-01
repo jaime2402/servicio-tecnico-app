@@ -10,6 +10,7 @@ import {
 } from "@/lib/mock-data";
 import { serializeOrderLivePayload } from "@/lib/order-serializer";
 import { getServiceSupabase } from "@/lib/supabase";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +48,8 @@ export async function GET(
   if (isNaN(idServicio)) {
     return NextResponse.json({ error: "ID inválido" }, { status: 400 });
   }
+
+  await syncStoreWithSupabase();
 
   const servicioRaw = mockStore.servicios.find((s) => s.id_service === idServicio);
   if (!servicioRaw) {
@@ -93,6 +96,8 @@ export async function PATCH(
     if (isNaN(idServicio)) {
       return NextResponse.json({ error: "ID inválido" }, { status: 400 });
     }
+
+    await syncStoreWithSupabase();
 
     const servicioRaw = mockStore.servicios.find((s) => s.id_service === idServicio);
     if (!servicioRaw) {
@@ -350,6 +355,7 @@ export async function PATCH(
         console.warn("Aviso actualizando evidencias en Supabase:", err);
       }
 
+      invalidateSyncCache();
       const payload = serializeOrderLivePayload(idServicio);
       return NextResponse.json(payload ? sanitizeForRole(payload, role) : null);
     }
@@ -418,6 +424,7 @@ export async function PATCH(
           : undefined,
       });
 
+      invalidateSyncCache();
       const payload = serializeOrderLivePayload(idServicio);
       return NextResponse.json(payload ? sanitizeForRole(payload, role) : null);
     }

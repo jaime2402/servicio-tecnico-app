@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { mockStore, getNextId } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,7 @@ export async function GET(request: Request) {
     if (isNaN(idServicio)) {
       return NextResponse.json({ success: false, error: "Falta id_servicio" }, { status: 400 });
     }
+    await syncStoreWithSupabase();
     if (!canAccessService(user, idServicio)) {
       return NextResponse.json({ success: false, error: "Acceso denegado" }, { status: 403 });
     }
@@ -106,6 +108,7 @@ export async function POST(request: Request) {
     if (isNaN(idServicio) || (!cleanText && !cleanImg)) {
       return NextResponse.json({ success: false, error: "Datos incompletos" }, { status: 400 });
     }
+    await syncStoreWithSupabase();
     if (!canAccessService(user, idServicio)) {
       return NextResponse.json({ success: false, error: "Acceso denegado" }, { status: 403 });
     }
