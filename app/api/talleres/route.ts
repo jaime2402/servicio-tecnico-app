@@ -187,13 +187,14 @@ export async function POST(req: Request) {
 export async function GET() {
   try {
     const sb = getServiceSupabase();
-    const [{ data: dbTalleres, error }, { data: dbResenas }] = await Promise.all([
+    const [{ data: dbTalleres, error }, { data: dbResenas }, { data: dbAnuncios }] = await Promise.all([
       sb
         .from("talleres")
         .select("*, direcciones(*), suscripciones_taller(*)")
         .eq("abierto", true)
         .order("rating_promedio_calculado", { ascending: false }),
       sb.from("resenas").select("id_taller, estrellas"),
+      sb.from("anuncios_taller").select("id_anuncio, id_taller, titulo, etiqueta_promo, activo"),
     ]);
 
     if (!error && dbTalleres && dbTalleres.length > 0) {
@@ -208,10 +209,40 @@ export async function GET() {
         statsByTaller.set(tid, curr);
       }
 
+      const activeAdsByTaller = new Map<
+        number,
+        { id_anuncio: number; titulo: string; etiqueta_promo: string }[]
+      >();
+      for (const ad of dbAnuncios || []) {
+        const a = ad as {
+          id_anuncio: number;
+          id_taller: number;
+          titulo: string;
+          etiqueta_promo: string;
+          activo?: boolean;
+        };
+        if (!a.activo) continue;
+        const list = activeAdsByTaller.get(a.id_taller) || [];
+        list.push({
+          id_anuncio: a.id_anuncio,
+          titulo: a.titulo,
+          etiqueta_promo: a.etiqueta_promo || "OFERTA",
+        });
+        activeAdsByTaller.set(a.id_taller, list);
+      }
+
       const formatted = dbTalleres.map((t: any) => {
         const sub = Array.isArray(t.suscripciones_taller)
           ? t.suscripciones_taller[0]
           : t.suscripciones_taller;
+        const plan = (sub?.plan || "FREE") as "FREE" | "PRO" | "PARTNER";
+        const notExpired = !sub?.fecha_fin || new Date(sub.fecha_fin).getTime() > Date.now();
+        const visibilidadActiva =
+          Boolean(sub) &&
+          sub.estado === "ACTIVA" &&
+          (plan === "PRO" || plan === "PARTNER") &&
+          notExpired;
+        const ads = visibilidadActiva ? activeAdsByTaller.get(t.id_taller) || [] : [];
         const stat = statsByTaller.get(t.id_taller);
         const realRating = stat && stat.count > 0 ? Number((stat.sum / stat.count).toFixed(1)) : 0;
         const resenasCount = stat?.count ?? 0;
@@ -227,7 +258,10 @@ export async function GET() {
           especialidades: Array.isArray(t.especialidades) ? t.especialidades : ["Laptops", "Smartphones"],
           servicio_domicilio: t.servicio_domicilio ?? true,
           abierto: t.abierto ?? true,
-          plan_suscripcion: sub?.plan || "FREE",
+          visibilidad_activa: visibilidadActiva,
+          plan_suscripcion: visibilidadActiva ? plan : "FREE",
+          anuncios_activos_count: ads.length,
+          anuncio_destacado: ads[0] || null,
           direcciones: t.direcciones
             ? {
                 calle_numero: t.direcciones.calle_numero || "Dirección registrada",
@@ -241,7 +275,18 @@ export async function GET() {
               },
         };
       });
-      return NextResponse.json(formatted);
+
+      formatted.sort((a, b) => {
+        const rank = (x: typeof a) =>
+          !x.visibilidad_activa ? 0 : x.plan_suscripcion === "PARTNER" ? 2 : 1;
+        const diff = rank(b) - rank(a);
+        if (diff !== 0) return diff;
+        return (b.rating_promedio_calculado || 0) - (a.rating_promedio_calculado || 0);
+      });
+
+      return NextResponse.json(formatted, {
+        headers: { "Cache-Control": "no-store" },
+      });
     }
 
     const talleres = getFullTalleres().filter((t) => t.abierto ?? true);

@@ -51,7 +51,7 @@ export default function ExploradorTalleres() {
   useEffect(() => {
     const fetchTalleres = async () => {
       try {
-        const res = await fetch("/api/talleres");
+        const res = await fetch("/api/talleres", { cache: "no-store" });
         const data: TallerMapItem[] = await res.json();
         setTalleres(data);
         if (data.length > 0) setSelectedId(data[0].id_taller);

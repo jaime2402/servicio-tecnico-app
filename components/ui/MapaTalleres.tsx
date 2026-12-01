@@ -91,14 +91,28 @@ export function parseTallerCoords(taller: TallerMapItem): [number, number] {
   return DEFAULT_CENTER;
 }
 
-function createPulsingPin(selected: boolean, featured: boolean) {
-  const color = selected ? "var(--primary)" : featured ? "#f59e0b" : "var(--chart-2)";
-  const ringColor = featured && !selected ? "#f59e0b" : color;
+function createPulsingPin(
+  selected: boolean,
+  featured: boolean,
+  plan?: "FREE" | "PRO" | "PARTNER"
+) {
+  const isPartner = featured && plan === "PARTNER";
+  const isPro = featured && plan === "PRO";
+  const color = isPartner
+    ? "#f59e0b"
+    : isPro
+      ? selected
+        ? "#10b981"
+        : "#059669"
+      : selected
+        ? "var(--primary)"
+        : "var(--chart-2)";
+  const ringColor = isPartner ? "#f59e0b" : isPro ? "#10b981" : color;
   const ring =
     selected || featured
-      ? `<span style="position:absolute;inset:${selected ? -8 : -5}px;border-radius:9999px;background:${ringColor};opacity:${selected ? 0.28 : 0.22};${selected ? "animation:ping 1.6s cubic-bezier(0,0,0.2,1) infinite;" : ""}"></span>`
+      ? `<span style="position:absolute;inset:${selected ? -8 : -5}px;border-radius:9999px;background:${ringColor};opacity:${selected ? 0.34 : 0.24};${selected || isPartner ? "animation:ping 1.6s cubic-bezier(0,0,0.2,1) infinite;" : ""}"></span>`
       : "";
-  const size = selected ? 20 : featured ? 17 : 14;
+  const size = selected ? (isPartner ? 22 : 20) : isPartner ? 19 : featured ? 17 : 14;
 
   return L.divIcon({
     className: "linkfix-custom-pin",
@@ -108,7 +122,7 @@ function createPulsingPin(selected: boolean, featured: boolean) {
     html: `
       <div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;">
         ${ring}
-        <span style="position:relative;width:${size}px;height:${size}px;border-radius:9999px;background:${color};border:3px solid #ffffff;box-shadow:0 6px 16px rgba(15,23,42,0.45);display:block;transition:all 180ms ease;"></span>
+        <span style="position:relative;width:${size}px;height:${size}px;border-radius:9999px;background:${color};border:3px solid ${isPartner ? "#fef3c7" : "#ffffff"};box-shadow:0 6px 16px ${isPartner ? "rgba(245,158,11,0.55)" : "rgba(15,23,42,0.45)"};display:block;transition:all 180ms ease;"></span>
       </div>
     `,
   });
@@ -294,7 +308,7 @@ export default function MapaTalleres({
             <Marker
               key={taller.id_taller}
               position={coords}
-              icon={createPulsingPin(isSelected, isFeatured)}
+              icon={createPulsingPin(isSelected, isFeatured, taller.plan_suscripcion)}
               eventHandlers={{
                 click: () => onSelectTaller?.(taller.id_taller),
               }}
