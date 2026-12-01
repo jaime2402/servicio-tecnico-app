@@ -12,6 +12,13 @@ import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync"
 export const dynamic = "force-dynamic";
 
 function serializeTechOrder(s: ReturnType<typeof getFullServicios>[number]) {
+  const repEntry = s.historial_estados.find(
+    (h) => h.estado.toUpperCase() === "REPARANDO"
+  );
+  const finEntry = s.historial_estados.find((h) => {
+    const st = h.estado.toUpperCase();
+    return st === "FINALIZADO" || st === "COMPLETADO";
+  });
   return {
     id_service: s.id_service,
     marca: s.equipos.marca,
@@ -42,6 +49,8 @@ function serializeTechOrder(s: ReturnType<typeof getFullServicios>[number]) {
     checklistRecepcion: s.checklist_recepcion || null,
     cotizacionDesglose: s.cotizacion_desglose || [],
     pagado: Boolean(s.pagado),
+    reparandoInicioIso: repEntry ? repEntry.fecha_hora.toISOString() : null,
+    reparandoFinIso: finEntry ? finEntry.fecha_hora.toISOString() : null,
   };
 }
 

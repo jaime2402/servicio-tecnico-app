@@ -31,6 +31,7 @@ import {
   Sparkles,
   Star,
   Store,
+  Timer,
   Wrench,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -395,6 +396,43 @@ export default function OrderLiveDetailClient({
   const orbTheme = mounted && isDarkTheme(resolvedTheme) ? "dark" : "light";
   const estadoNorm = (order.estadoActual || "").trim().toUpperCase();
   const latestHistory = order.historial[0];
+
+  const [repairNowMs, setRepairNowMs] = useState(() => Date.now());
+  const reparandoEntry = order.historial.find(
+    (h) => h.estado.trim().toUpperCase() === "REPARANDO"
+  );
+  const finalizadoEntry = order.historial.find((h) => {
+    const st = h.estado.trim().toUpperCase();
+    return st === "FINALIZADO" || st === "COMPLETADO";
+  });
+  const isRepairTicking = estadoNorm === "REPARANDO" && Boolean(reparandoEntry?.fechaIso);
+
+  useEffect(() => {
+    if (!isRepairTicking) return;
+    const id = window.setInterval(() => setRepairNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [isRepairTicking]);
+
+  const repairElapsedSeconds = (() => {
+    if (!reparandoEntry?.fechaIso) return null;
+    const startMs = Date.parse(reparandoEntry.fechaIso);
+    if (isNaN(startMs)) return null;
+    if (estadoNorm === "REPARANDO") {
+      return Math.max(0, Math.floor((repairNowMs - startMs) / 1000));
+    }
+    if ((estadoNorm === "FINALIZADO" || estadoNorm === "COMPLETADO") && finalizadoEntry?.fechaIso) {
+      const endMs = Date.parse(finalizadoEntry.fechaIso);
+      if (!isNaN(endMs)) return Math.max(0, Math.floor((endMs - startMs) / 1000));
+    }
+    return null;
+  })();
+
+  const formatRepairHms = (totalSec: number) => {
+    const h = Math.floor(totalSec / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    return [h, m, s].map((n) => String(n).padStart(2, "0")).join(":");
+  };
   const isEarlyEditable = ["RECIBIDO", "PENDIENTE", "TÉCNICO ASIGNADO", "ASIGNADO"].includes(
     estadoNorm
   );
@@ -466,24 +504,46 @@ export default function OrderLiveDetailClient({
             </div>
           </div>
 
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={order.estadoActual}
-              initial={prefersReduced ? false : { opacity: 0, scale: 0.92, y: -4 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
-              transition={{ duration: 0.2 }}
-            >
-              <Badge
+          <div className="flex flex-wrap items-center gap-2">
+            {repairElapsedSeconds !== null && (
+              <div
                 className={cn(
-                  "px-3.5 py-1.5 rounded-lg font-mono text-xs font-semibold uppercase tracking-wider w-fit transition-colors",
-                  getHeaderBadgeStyle(order.estadoActual)
+                  "inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border font-mono text-xs font-bold tabular-nums",
+                  isRepairTicking
+                    ? "border-primary/35 bg-primary/10 text-primary"
+                    : "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                 )}
               >
-                {order.estadoActual}
-              </Badge>
-            </motion.div>
-          </AnimatePresence>
+                <Timer
+                  className={cn("w-3.5 h-3.5", isRepairTicking && "animate-pulse")}
+                  aria-hidden="true"
+                />
+                <span>{formatRepairHms(repairElapsedSeconds)}</span>
+                <span className="text-[10px] font-semibold uppercase tracking-wider opacity-85">
+                  {isRepairTicking ? "En reparación" : "Duración reparación"}
+                </span>
+              </div>
+            )}
+
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={order.estadoActual}
+                initial={prefersReduced ? false : { opacity: 0, scale: 0.92, y: -4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={prefersReduced ? undefined : { opacity: 0, scale: 0.95 }}
+                transition={{ duration: 0.2 }}
+              >
+                <Badge
+                  className={cn(
+                    "px-3.5 py-1.5 rounded-lg font-mono text-xs font-semibold uppercase tracking-wider w-fit transition-colors",
+                    getHeaderBadgeStyle(order.estadoActual)
+                  )}
+                >
+                  {order.estadoActual}
+                </Badge>
+              </motion.div>
+            </AnimatePresence>
+          </div>
         </div>
 
         <OrderProgressStepper

@@ -29,6 +29,13 @@ const ALLOWED_TECH_TRANSITIONS: Record<string, string[]> = {
 };
 
 function mapOrder(s: ReturnType<typeof getFullServicios>[number]): TecnicoOrderItem {
+  const repEntry = s.historial_estados.find(
+    (h) => h.estado.toUpperCase() === "REPARANDO"
+  );
+  const finEntry = s.historial_estados.find((h) => {
+    const st = h.estado.toUpperCase();
+    return st === "FINALIZADO" || st === "COMPLETADO";
+  });
   return {
     id_service: s.id_service,
     marca: s.equipos.marca,
@@ -58,6 +65,8 @@ function mapOrder(s: ReturnType<typeof getFullServicios>[number]): TecnicoOrderI
     evidenciasEntregaCount: (s.evidencias || []).filter((e) => e.etapa === "DESPUES").length,
     checklistRecepcion: s.checklist_recepcion || null,
     pagado: Boolean(s.pagado),
+    reparandoInicioIso: repEntry ? repEntry.fecha_hora.toISOString() : null,
+    reparandoFinIso: finEntry ? finEntry.fecha_hora.toISOString() : null,
   };
 }
 

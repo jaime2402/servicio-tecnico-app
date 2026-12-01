@@ -26,14 +26,11 @@ import {
   Monitor,
   Navigation,
   Package,
-  Pause,
   Phone,
-  Play,
   Printer,
   QrCode,
   Radio,
   Receipt,
-  RotateCcw,
   ScanLine,
   Search,
   ShieldAlert,
@@ -98,6 +95,8 @@ export interface TecnicoOrderItem {
   evidenciasEntregaCount?: number;
   checklistRecepcion?: ChecklistRecepcion | null;
   pagado?: boolean;
+  reparandoInicioIso?: string | null;
+  reparandoFinIso?: string | null;
 }
 
 interface TecnicoDashboardClientProps {
@@ -111,13 +110,6 @@ interface TecnicoDashboardClientProps {
 
 type TechFilter = "ACTIVE" | "QUEUE" | "WAITING" | "DONE" | "ALL";
 type ModalityFilter = "ALL" | "DOMICILIO" | "TALLER" | "ENVIO";
-
-const BENCH_TIMERS_KEY = "linkfix_bench_timers_v1";
-
-interface BenchTimerRecord {
-  accumulatedSec: number;
-  runningSince: number | null;
-}
 
 function formatTimerHms(totalSeconds: number) {
   const hrs = Math.floor(totalSeconds / 3600);
@@ -209,7 +201,6 @@ export default function TecnicoDashboardClient({
   const [searchQuery, setSearchQuery] = useState("");
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrLookupInput, setQrLookupInput] = useState("");
-  const [benchTimers, setBenchTimers] = useState<Record<number, BenchTimerRecord>>({});
   const [timerTick, setTimerTick] = useState(() => Date.now());
   const mounted = useSyncExternalStore(
     () => () => {},
@@ -257,20 +248,12 @@ export default function TecnicoDashboardClient({
       })
       .catch(() => {});
   }, []);
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(BENCH_TIMERS_KEY);
-      if (raw) {
-        setBenchTimers(JSON.parse(raw) as Record<number, BenchTimerRecord>);
-      }
-    } catch {
-      // ignorar
-    }
-  }, []);
-
   const hasRunningTimer = useMemo(
-    () => Object.values(benchTimers).some((t) => t.runningSince !== null),
-    [benchTimers]
+    () =>
+      servicios.some(
+        (s) => s.estadoActual === "REPARANDO" && Boolean(s.reparandoInicioIso)
+      ),
+    [servicios]
   );
 
   useEffect(() => {
@@ -279,38 +262,19 @@ export default function TecnicoDashboardClient({
     return () => window.clearInterval(id);
   }, [hasRunningTimer]);
 
-  const updateBenchTimer = (
-    orderId: number,
-    mode: "TOGGLE" | "RESET"
-  ) => {
-    setBenchTimers((prev) => {
-      const current = prev[orderId] || { accumulatedSec: 0, runningSince: null };
-      const now = Date.now();
-      let nextRec: BenchTimerRecord;
-      if (mode === "RESET") {
-        nextRec = { accumulatedSec: 0, runningSince: null };
-      } else if (current.runningSince !== null) {
-        const delta = Math.max(0, Math.floor((now - current.runningSince) / 1000));
-        nextRec = { accumulatedSec: current.accumulatedSec + delta, runningSince: null };
-      } else {
-        nextRec = { accumulatedSec: current.accumulatedSec, runningSince: now };
-      }
-      const nextAll = { ...prev, [orderId]: nextRec };
-      try {
-        window.localStorage.setItem(BENCH_TIMERS_KEY, JSON.stringify(nextAll));
-      } catch {
-        // ignorar
-      }
-      return nextAll;
-    });
-    setTimerTick(Date.now());
-  };
-
-  const getBenchElapsedSeconds = (orderId: number) => {
-    const rec = benchTimers[orderId];
-    if (!rec) return 0;
-    if (rec.runningSince === null) return rec.accumulatedSec;
-    return rec.accumulatedSec + Math.max(0, Math.floor((timerTick - rec.runningSince) / 1000));
+  const getRepairElapsedSeconds = (s: TecnicoOrderItem) => {
+    if (!s.reparandoInicioIso) return 0;
+    const startMs = Date.parse(s.reparandoInicioIso);
+    if (isNaN(startMs)) return 0;
+    const st = s.estadoActual.toUpperCase();
+    if (st === "REPARANDO") {
+      return Math.max(0, Math.floor((timerTick - startMs) / 1000));
+    }
+    if ((st === "FINALIZADO" || st === "COMPLETADO") && s.reparandoFinIso) {
+      const endMs = Date.parse(s.reparandoFinIso);
+      if (!isNaN(endMs)) return Math.max(0, Math.floor((endMs - startMs) / 1000));
+    }
+    return 0;
   };
 
   // Polling en vivo cada 5s (TEC-QA-05 + cola del taller + control de vinculación)
@@ -1425,44 +1389,18 @@ export default function TecnicoDashboardClient({
 
                     {servicio.estadoActual === "REPARANDO" && (
                       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                        {/* Cronómetro de banco persistente */}
-                        <div className="inline-flex items-center justify-between gap-2 h-11 px-3 rounded-xl border border-border bg-card shrink-0">
-                          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold tabular-nums text-foreground">
+                        {/* Cronómetro automático de fase de reparación (sincronizado con el cliente) */}
+                        <div className="inline-flex items-center justify-between gap-2 h-11 px-3.5 rounded-xl border border-primary/30 bg-primary/5 shrink-0">
+                          <span className="inline-flex items-center gap-2 font-mono text-xs font-bold tabular-nums text-foreground">
                             <Timer
-                              className={cn(
-                                "w-3.5 h-3.5 text-primary",
-                                benchTimers[servicio.id_service]?.runningSince && "animate-pulse"
-                              )}
+                              className="w-4 h-4 text-primary animate-pulse"
                               aria-hidden="true"
                             />
-                            {formatTimerHms(getBenchElapsedSeconds(servicio.id_service))}
+                            {formatTimerHms(getRepairElapsedSeconds(servicio))}
                           </span>
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => updateBenchTimer(servicio.id_service, "TOGGLE")}
-                              aria-label={
-                                benchTimers[servicio.id_service]?.runningSince
-                                  ? "Pausar cronómetro de banco"
-                                  : "Iniciar cronómetro de banco"
-                              }
-                              className="size-7 rounded-lg bg-primary/12 text-primary hover:bg-primary/20 inline-flex items-center justify-center cursor-pointer transition-colors"
-                            >
-                              {benchTimers[servicio.id_service]?.runningSince ? (
-                                <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-                              ) : (
-                                <Play className="w-3.5 h-3.5" aria-hidden="true" />
-                              )}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => updateBenchTimer(servicio.id_service, "RESET")}
-                              aria-label="Reiniciar cronómetro de banco"
-                              className="size-7 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted inline-flex items-center justify-center cursor-pointer transition-colors"
-                            >
-                              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                            </button>
-                          </div>
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-primary">
+                            En reparación
+                          </span>
                         </div>
 
                         <Button
