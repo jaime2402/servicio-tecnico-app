@@ -79,6 +79,58 @@ export async function PATCH(request: Request) {
 
     const body = await request.json();
 
+    if (body.action === "ACEPTAR_ORDEN" || body.action === "RECHAZAR_ORDEN") {
+      const idServicio = parseInt(String(body.id_servicio || ""), 10);
+      const srv = mockStore.servicios.find((s) => s.id_service === idServicio);
+      if (!srv || srv.id_taller !== tallerId) {
+        return NextResponse.json(
+          { error: "Esta orden no pertenece a tu taller." },
+          { status: 403 }
+        );
+      }
+
+      const isAccept = body.action === "ACEPTAR_ORDEN";
+      const nuevoEstado = isAccept ? "CITA ACEPTADA" : "CANCELADO";
+      const nota = isAccept
+        ? `Cita/orden aceptada por ${taller.razon_social}. Lista para asignar técnico.`
+        : `Solicitud rechazada/cancelada por ${taller.razon_social}.`;
+
+      registrarCambioEstadoServicio({
+        idServicio,
+        nuevoEstado,
+        actor: "ADMIN",
+        notaPersonalizada: nota,
+      });
+
+      if (!isAccept && srv.codigo_cita) {
+        const linkedCita = mockStore.citas.find((c) => c.codigo === srv.codigo_cita);
+        if (linkedCita) linkedCita.estado = "CANCELADA";
+      }
+
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("historial_estados").insert({
+          id_servicio: idServicio,
+          estado: nuevoEstado,
+          nota,
+        });
+        if (!isAccept && srv.codigo_cita) {
+          await sb.from("citas").update({ estado: "CANCELADA" }).eq("codigo", srv.codigo_cita);
+        }
+      } catch (err) {
+        console.warn("Aviso actualizando aceptación de orden en Supabase:", err);
+      }
+
+      invalidateSyncCache();
+      return NextResponse.json({
+        success: true,
+        estado: nuevoEstado,
+        message: isAccept
+          ? `Orden #${idServicio} aceptada. Ahora puedes asignarle un técnico.`
+          : `Orden #${idServicio} cancelada.`,
+      });
+    }
+
     if (body.action === "ASIGNAR_TECNICO") {
       const idServicio = parseInt(String(body.id_servicio || ""), 10);
       const idTecnico = parseInt(String(body.id_tecnico || ""), 10);

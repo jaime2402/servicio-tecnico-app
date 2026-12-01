@@ -76,9 +76,19 @@ export default async function TecnicoAgendaPage() {
     esGarantia: Boolean(s.es_garantia),
   }));
 
-  // 2. Citas programadas de la sucursal del técnico
+  // 2. Citas programadas de la sucursal del técnico (excluyendo las ya ligadas a una orden)
+  const linkedCitaCodes = new Set(
+    getFullServicios()
+      .filter((s) => s.id_taller === tecnico.id_taller && s.codigo_cita)
+      .map((s) => s.codigo_cita as string)
+  );
   const citasSucursal = mockStore.citas
-    .filter((c) => c.id_taller === tecnico.id_taller && c.estado === "CONFIRMADA")
+    .filter(
+      (c) =>
+        c.id_taller === tecnico.id_taller &&
+        c.estado === "CONFIRMADA" &&
+        !linkedCitaCodes.has(c.codigo)
+    )
     .map((c): AgendaEntryItem => {
       const cli = mockStore.usuarios.find((u) => u.id_usuario === c.id_usuario);
       return {

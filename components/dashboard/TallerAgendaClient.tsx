@@ -189,6 +189,35 @@ export default function TallerAgendaClient({
     }
   };
 
+  const handleOrderDecision = async (
+    idServicio: number,
+    action: "ACEPTAR_ORDEN" | "RECHAZAR_ORDEN"
+  ) => {
+    setBusyUid(`ord-${idServicio}`);
+    try {
+      const res = await fetch("/api/taller/dashboard", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          id_servicio: idServicio,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        toast.success(
+          action === "ACEPTAR_ORDEN" ? "Cita aceptada" : "Orden cancelada",
+          data.message
+        );
+        router.refresh();
+      } else {
+        toast.error("Error", data.error || "No se pudo procesar la solicitud.");
+      }
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
   const handleUpdateCita = async (idCita: number, estado: "COMPLETADA" | "CANCELADA") => {
     setBusyUid(`cita-${idCita}`);
     try {
@@ -579,9 +608,13 @@ export default function TallerAgendaClient({
                           >
                             {item.kind === "CITA"
                               ? `CITA · ${item.estado}`
-                              : !item.idTecnico
-                                ? "SIN TÉCNICO"
-                                : item.estado}
+                              : !item.idTecnico &&
+                                  (item.estado.toUpperCase() === "RECIBIDO" ||
+                                    item.estado.toUpperCase() === "PENDIENTE")
+                                ? "PENDIENTE DE ACEPTAR"
+                                : !item.idTecnico
+                                  ? "ACEPTADA · POR ASIGNAR"
+                                  : item.estado}
                           </Badge>
                           <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-semibold text-foreground">
                             <ModIcon className="w-3 h-3 text-primary" aria-hidden="true" />
@@ -610,24 +643,56 @@ export default function TallerAgendaClient({
                       </Link>
 
                       {item.kind === "ORDEN" && item.idService ? (
-                        <div className="flex items-center gap-2">
-                          <Wrench className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
-                          <select
-                            aria-label={`Asignar técnico a orden #${item.idService}`}
-                            disabled={isBusy}
-                            value={item.idTecnico ? String(item.idTecnico) : ""}
-                            onChange={(e) => handleAssignTech(item.idService!, e.target.value)}
-                            className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
-                          >
-                            <option value="">Asignar técnico...</option>
-                            {tecnicos.map((t) => (
-                              <option key={t.id_tecnico} value={t.id_tecnico}>
-                                {t.nombre} {t.disponible ? "(Disp.)" : "(Ocup.)"}
-                              </option>
-                            ))}
-                          </select>
-                          {isBusy && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
-                        </div>
+                        !item.idTecnico &&
+                        (item.estado.toUpperCase() === "RECIBIDO" ||
+                          item.estado.toUpperCase() === "PENDIENTE") ? (
+                          <div className="flex items-center gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy}
+                              onClick={() => handleOrderDecision(item.idService!, "RECHAZAR_ORDEN")}
+                              className="h-9 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 text-xs font-semibold cursor-pointer"
+                            >
+                              <XCircle className="w-3.5 h-3.5 mr-1" />
+                              Rechazar
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={isBusy}
+                              onClick={() => handleOrderDecision(item.idService!, "ACEPTAR_ORDEN")}
+                              className="h-9 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                            >
+                              {isBusy ? (
+                                <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />
+                              ) : (
+                                <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
+                              )}
+                              Aceptar cita
+                            </Button>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-2">
+                            <Wrench className="w-3.5 h-3.5 text-primary shrink-0" aria-hidden="true" />
+                            <select
+                              aria-label={`Asignar técnico a orden #${item.idService}`}
+                              disabled={isBusy}
+                              value={item.idTecnico ? String(item.idTecnico) : ""}
+                              onChange={(e) => handleAssignTech(item.idService!, e.target.value)}
+                              className="h-9 rounded-xl border border-input bg-background px-2.5 text-xs font-semibold text-foreground outline-none focus:border-primary"
+                            >
+                              <option value="">Asignar técnico...</option>
+                              {tecnicos.map((t) => (
+                                <option key={t.id_tecnico} value={t.id_tecnico}>
+                                  {t.nombre} {t.disponible ? "(Disp.)" : "(Ocup.)"}
+                                </option>
+                              ))}
+                            </select>
+                            {isBusy && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
+                          </div>
+                        )
                       ) : item.idCita && item.estado === "CONFIRMADA" ? (
                         <div className="flex items-center gap-2">
                           <Button

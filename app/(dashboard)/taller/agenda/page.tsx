@@ -81,8 +81,19 @@ export default async function TallerAgendaPage() {
     codigoQr: s.equipos.codigo_qr,
   }));
 
+  const linkedCitaCodes = new Set(
+    getFullServicios()
+      .filter((s) => s.id_taller === tallerId && s.codigo_cita)
+      .map((s) => s.codigo_cita as string)
+  );
+
   const citaItems: TallerAgendaItem[] = mockStore.citas
-    .filter((c) => c.id_taller === tallerId && c.estado !== "CANCELADA")
+    .filter(
+      (c) =>
+        c.id_taller === tallerId &&
+        c.estado !== "CANCELADA" &&
+        !linkedCitaCodes.has(c.codigo)
+    )
     .map((c) => {
       const cli = mockStore.usuarios.find((u) => u.id_usuario === c.id_usuario);
       return {

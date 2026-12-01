@@ -122,8 +122,14 @@ export default async function DashboardLayout({
     const ordenesSinTecnico = activasTaller.filter((s) => !s.id_tecnico).length;
     pendingOrdersCount = ordenesSinTecnico > 0 ? ordenesSinTecnico : undefined;
 
+    const linkedCitaCodesTaller = new Set(
+      serviciosTaller.map((s) => s.codigo_cita).filter(Boolean) as string[]
+    );
     const citasTaller = mockStore.citas.filter(
-      (c) => c.id_taller === userId && c.estado === "CONFIRMADA"
+      (c) =>
+        c.id_taller === userId &&
+        c.estado === "CONFIRMADA" &&
+        !linkedCitaCodesTaller.has(c.codigo)
     ).length;
     const agendaTallerTotal = activasTaller.length + citasTaller;
     techAgendaCount = agendaTallerTotal > 0 ? agendaTallerTotal : undefined;
@@ -189,8 +195,16 @@ export default async function DashboardLayout({
       pendingOrdersCount =
         ordenesActivas.length > 0 ? ordenesActivas.length : undefined;
 
+      const linkedCitaCodesTec = new Set(
+        allFull
+          .filter((s) => s.id_taller === taller.id_taller && s.codigo_cita)
+          .map((s) => s.codigo_cita as string)
+      );
       const citasSucursal = mockStore.citas.filter(
-        (c) => c.id_taller === taller.id_taller && c.estado === "CONFIRMADA"
+        (c) =>
+          c.id_taller === taller.id_taller &&
+          c.estado === "CONFIRMADA" &&
+          !linkedCitaCodesTec.has(c.codigo)
       ).length;
       const agendaTotal = ordenesActivas.length + citasSucursal;
       techAgendaCount = agendaTotal > 0 ? agendaTotal : undefined;
