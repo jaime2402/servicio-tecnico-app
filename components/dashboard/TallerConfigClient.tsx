@@ -81,7 +81,7 @@ export default function TallerConfigClient({
   };
 
   return (
-    <div className="space-y-8 pb-10 max-w-4xl">
+    <div className="w-full space-y-6 pb-10">
       <div>
         <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">
           Ficha Pública en el Mapa
@@ -94,9 +94,10 @@ export default function TallerConfigClient({
         </p>
       </div>
 
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
       <form
         onSubmit={handleSave}
-        className="rounded-2xl border border-border bg-card p-6 space-y-5 shadow-2xs"
+        className="xl:col-span-6 rounded-2xl border border-border bg-card p-6 space-y-5 shadow-2xs"
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-1.5">
@@ -252,7 +253,10 @@ export default function TallerConfigClient({
       </form>
 
       {/* Personalización visual y temas para el dueño del taller */}
-      <AppearanceSettingsCard />
+      <div className="xl:col-span-6">
+        <AppearanceSettingsCard />
+      </div>
+      </div>
     </div>
   );
 }
