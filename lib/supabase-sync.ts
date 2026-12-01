@@ -362,28 +362,93 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
 
     // 15. Tickets de soporte
     if (ticketsRes.data) {
-      mockStore.tickets_soporte = ticketsRes.data.map((tk: any) => ({
-        id_ticket: tk.id_ticket,
-        folio: tk.folio || `SUP-${1000 + tk.id_ticket}`,
-        creador_role: tk.creador_role,
-        creador_id: tk.creador_id,
-        creador_nombre: tk.creador_nombre || "Usuario LinkFix",
-        creador_email: tk.creador_email || "",
-        sucursal_nombre: tk.sucursal_nombre ?? null,
-        id_servicio: tk.id_servicio ?? null,
-        categoria: tk.categoria || "Soporte General",
-        prioridad: tk.prioridad || "MEDIA",
-        estado: tk.estado || "ABIERTO",
-        asunto: tk.asunto,
-        creado_en: new Date(tk.fecha_creacion || Date.now()),
-        actualizado_en: new Date(tk.updated_at || tk.fecha_creacion || Date.now()),
-        mensajes: Array.isArray(tk.mensajes)
+      mockStore.tickets_soporte = ticketsRes.data.map((tk: any) => {
+        const creadorId = Number(tk.creador_id);
+        let resolvedName = tk.creador_nombre || "";
+        let resolvedEmail = tk.creador_email || "";
+        let resolvedBranch: string | null = tk.sucursal_nombre ?? null;
+
+        if (tk.creador_role === "CLIENTE") {
+          const u = mockStore.usuarios.find((x) => x.id_usuario === creadorId);
+          if (u) {
+            if (!resolvedName) {
+              resolvedName =
+                [u.nom_1, u.nom_2, u.apellido_1, u.apellido_2].filter(Boolean).join(" ") ||
+                "Cliente";
+            }
+            if (!resolvedEmail) resolvedEmail = u.email || "";
+          }
+          if (!resolvedBranch && tk.id_servicio) {
+            const srv = mockStore.servicios.find((s) => s.id_service === tk.id_servicio);
+            if (srv?.id_taller) {
+              resolvedBranch =
+                mockStore.talleres.find((t) => t.id_taller === srv.id_taller)?.razon_social ??
+                null;
+            }
+          }
+        } else if (tk.creador_role === "TECNICO") {
+          const tech = mockStore.tecnicos.find((x) => x.id_tecnico === creadorId);
+          if (tech) {
+            if (!resolvedName) {
+              resolvedName =
+                [tech.nom_1, tech.nom_2, tech.apellido_1, tech.apellido_2]
+                  .filter(Boolean)
+                  .join(" ") || "Especialista";
+            }
+            if (!resolvedEmail) resolvedEmail = tech.email || "";
+            if (!resolvedBranch && tech.id_taller) {
+              resolvedBranch =
+                mockStore.talleres.find((t) => t.id_taller === tech.id_taller)?.razon_social ??
+                null;
+            }
+          }
+        } else if (tk.creador_role === "TALLER") {
+          const tal = mockStore.talleres.find((x) => x.id_taller === creadorId);
+          if (tal) {
+            if (!resolvedName) resolvedName = tal.razon_social || "Taller";
+            if (!resolvedEmail) resolvedEmail = tal.email_dueno || "";
+            if (!resolvedBranch) resolvedBranch = tal.razon_social || null;
+          }
+        }
+
+        const parsedMsgs = Array.isArray(tk.mensajes)
           ? tk.mensajes.map((m: any) => ({
               ...m,
               fecha_envio: new Date(m.fecha_envio || Date.now()),
             }))
-          : [],
-      }));
+          : [];
+
+        const rawEstado = String(tk.estado || "ABIERTO").toUpperCase();
+        let mappedEstado: "ABIERTO" | "EN_REVISION" | "ESPERANDO_USUARIO" | "RESUELTO" =
+          "ABIERTO";
+        if (rawEstado === "RESUELTO") {
+          mappedEstado = "RESUELTO";
+        } else if (rawEstado === "EN_PROCESO" || rawEstado === "EN_REVISION" || rawEstado === "ESPERANDO_USUARIO") {
+          const lastPublic = [...parsedMsgs]
+            .reverse()
+            .find((m: any) => m.remitente_role !== "SISTEMA" && !m.nota_interna);
+          mappedEstado =
+            lastPublic?.remitente_role === "ADMIN" ? "ESPERANDO_USUARIO" : "EN_REVISION";
+        }
+
+        return {
+          id_ticket: tk.id_ticket,
+          folio: tk.folio || `SUP-${1000 + tk.id_ticket}`,
+          creador_role: tk.creador_role,
+          creador_id: tk.creador_id,
+          creador_nombre: resolvedName || "Usuario LinkFix",
+          creador_email: resolvedEmail,
+          sucursal_nombre: resolvedBranch,
+          id_servicio: tk.id_servicio ?? null,
+          categoria: tk.categoria || "Soporte General",
+          prioridad: tk.prioridad || "MEDIA",
+          estado: mappedEstado,
+          asunto: tk.asunto,
+          creado_en: new Date(tk.fecha_creacion || Date.now()),
+          actualizado_en: new Date(tk.updated_at || tk.fecha_creacion || Date.now()),
+          mensajes: parsedMsgs,
+        };
+      });
     }
 
     // 16. Configuración global

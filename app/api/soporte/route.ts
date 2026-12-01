@@ -13,8 +13,25 @@ import {
   type TicketSoporte,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
+
+function toDbTicketEstado(estado: EstadoTicket): "ABIERTO" | "EN_PROCESO" | "RESUELTO" {
+  if (estado === "ABIERTO" || estado === "RESUELTO") return estado;
+  return "EN_PROCESO";
+}
+
+function serializeMessagesForDb(mensajes: TicketSoporte["mensajes"]) {
+  return mensajes.map((m) => ({
+    id_mensaje: m.id_mensaje,
+    remitente_role: m.remitente_role,
+    remitente_nombre: m.remitente_nombre,
+    mensaje: m.mensaje,
+    nota_interna: Boolean(m.nota_interna),
+    fecha_envio: new Date(m.fecha_envio).toISOString(),
+  }));
+}
 
 type SessionUser = { id?: string; role?: string; name?: string; email?: string };
 
@@ -101,6 +118,7 @@ function resolveUserProfile(user: SessionUser) {
 }
 
 export async function GET() {
+  await syncStoreWithSupabase();
   getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as SessionUser | undefined;
@@ -149,6 +167,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    await syncStoreWithSupabase();
     getFullTalleres();
     const session = await getServerSession(authOptions);
     const user = session?.user as SessionUser | undefined;
@@ -242,16 +261,42 @@ export async function POST(request: Request) {
     // Persistencia directa en tickets_soporte de Supabase
     try {
       const sb = getServiceSupabase();
-      await sb.from("tickets_soporte").insert({
-        creador_id: uid,
-        creador_role: user.role as any,
-        asunto: nuevoTicket.asunto,
-        categoria: (nuevoTicket.categoria.toUpperCase().includes("FACTURA") ? "FACTURACION" : "SOPORTE_TECNICO") as any,
-        estado: "ABIERTO",
-        prioridad: nuevoTicket.prioridad as any,
-        id_servicio: nuevoTicket.id_servicio,
-        mensajes: nuevoTicket.mensajes as any,
-      });
+      const { data: dbTicket, error: insErr } = await sb
+        .from("tickets_soporte")
+        .insert({
+          creador_id: uid,
+          creador_role: user.role as unknown as never,
+          asunto: nuevoTicket.asunto,
+          categoria: (nuevoTicket.categoria.toUpperCase().includes("FACTURA")
+            ? "FACTURACION"
+            : "SOPORTE_TECNICO") as unknown as never,
+          estado: "ABIERTO",
+          prioridad: nuevoTicket.prioridad as unknown as never,
+          id_servicio: nuevoTicket.id_servicio,
+          mensajes: serializeMessagesForDb(nuevoTicket.mensajes) as unknown as never,
+        })
+        .select("id_ticket")
+        .single();
+
+      if (insErr) {
+        console.error("Error insertando ticket en Supabase:", insErr);
+      } else if (dbTicket?.id_ticket) {
+        const realId = Number(dbTicket.id_ticket);
+        if (realId !== nuevoTicket.id_ticket) {
+          nuevoTicket.id_ticket = realId;
+          nuevoTicket.folio = `SUP-${1000 + realId}`;
+          if (nuevoTicket.mensajes[1]) {
+            nuevoTicket.mensajes[1].mensaje = `Ticket ${nuevoTicket.folio} creado (${prioridad}). Un agente de LinkFix HQ revisará tu solicitud en breve.`;
+            await sb
+              .from("tickets_soporte")
+              .update({
+                mensajes: serializeMessagesForDb(nuevoTicket.mensajes) as unknown as never,
+              })
+              .eq("id_ticket", realId);
+          }
+        }
+      }
+      invalidateSyncCache();
     } catch (dbErr) {
       console.warn("Aviso guardando ticket en Supabase:", dbErr);
     }
@@ -272,6 +317,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    await syncStoreWithSupabase();
     getFullTalleres();
     const session = await getServerSession(authOptions);
     const user = session?.user as SessionUser | undefined;
@@ -327,6 +373,23 @@ export async function PATCH(request: Request) {
         }
       }
 
+      try {
+        const sb = getServiceSupabase();
+        const { error: upErr } = await sb
+          .from("tickets_soporte")
+          .update({
+            mensajes: serializeMessagesForDb(ticket.mensajes) as unknown as never,
+            estado: toDbTicketEstado(ticket.estado) as unknown as never,
+          })
+          .eq("id_ticket", ticket.id_ticket);
+        if (upErr) {
+          console.error("Error actualizando mensajes de ticket en Supabase:", upErr);
+        }
+        invalidateSyncCache();
+      } catch (dbErr) {
+        console.warn("Aviso actualizando ticket en Supabase:", dbErr);
+      }
+
       return NextResponse.json({
         success: true,
         ticket: serializeTicket(ticket, isAdmin),
@@ -357,6 +420,23 @@ export async function PATCH(request: Request) {
         fecha_envio: now,
       });
 
+      try {
+        const sb = getServiceSupabase();
+        const { error: upErr } = await sb
+          .from("tickets_soporte")
+          .update({
+            mensajes: serializeMessagesForDb(ticket.mensajes) as unknown as never,
+            estado: toDbTicketEstado(ticket.estado) as unknown as never,
+          })
+          .eq("id_ticket", ticket.id_ticket);
+        if (upErr) {
+          console.error("Error actualizando estado de ticket en Supabase:", upErr);
+        }
+        invalidateSyncCache();
+      } catch (dbErr) {
+        console.warn("Aviso actualizando estado de ticket en Supabase:", dbErr);
+      }
+
       return NextResponse.json({
         success: true,
         message: `Ticket ${ticket.folio} marcado como ${nextEstado.replace(/_/g, " ")}.`,
@@ -377,6 +457,22 @@ export async function PATCH(request: Request) {
       }
       ticket.prioridad = nextPrioRaw as PrioridadTicket;
       ticket.actualizado_en = now;
+
+      try {
+        const sb = getServiceSupabase();
+        const { error: upErr } = await sb
+          .from("tickets_soporte")
+          .update({
+            prioridad: ticket.prioridad as unknown as never,
+          })
+          .eq("id_ticket", ticket.id_ticket);
+        if (upErr) {
+          console.error("Error actualizando prioridad de ticket en Supabase:", upErr);
+        }
+        invalidateSyncCache();
+      } catch (dbErr) {
+        console.warn("Aviso actualizando prioridad de ticket en Supabase:", dbErr);
+      }
 
       return NextResponse.json({
         success: true,
