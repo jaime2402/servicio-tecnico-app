@@ -1407,7 +1407,9 @@ export default function TecnicoDashboardClient({
                           type="button"
                           disabled={
                             submittingOrderId !== null ||
-                            (!servicio.pagado && !servicio.esGarantia)
+                            (!servicio.pagado && !servicio.esGarantia) ||
+                            !isPinVerified(servicio) ||
+                            (servicio.evidenciasEntregaCount || 0) === 0
                           }
                           onClick={() => setConfirmFinalizeOrder(servicio)}
                           className="flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold text-xs uppercase tracking-wider cursor-pointer"
@@ -1421,6 +1423,11 @@ export default function TecnicoDashboardClient({
                             <>
                               <AlertCircle className="w-4 h-4 mr-2" aria-hidden="true" />
                               Pago pendiente para entregar
+                            </>
+                          ) : !isPinVerified(servicio) || (servicio.evidenciasEntregaCount || 0) === 0 ? (
+                            <>
+                              <AlertCircle className="w-4 h-4 mr-2" aria-hidden="true" />
+                              Completa PIN y foto QA en Expediente
                             </>
                           ) : (
                             <>

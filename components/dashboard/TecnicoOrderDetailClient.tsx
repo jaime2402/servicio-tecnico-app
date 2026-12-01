@@ -1947,7 +1947,7 @@ export default function TecnicoOrderDetailClient({
                   <p className="text-xs text-muted-foreground">
                     {evidenciasDespues.length + qaPhotos.length > 0
                       ? "Lista para mostrarse en el slider Antes/Después del cliente."
-                      : "Recomendado: sube al menos 1 foto del equipo funcionando."}
+                      : "Obligatorio: sube al menos 1 foto del equipo funcionando."}
                   </p>
                 </div>
               </div>
@@ -1999,6 +1999,8 @@ export default function TecnicoOrderDetailClient({
                     disabled={
                       order.estadoActual !== "REPARANDO" ||
                       (!order.pagado && !order.esGarantia) ||
+                      !order.pinVerificado ||
+                      evidenciasDespues.length + qaPhotos.length === 0 ||
                       busyAction !== null
                     }
                     onClick={() => setConfirmFinalizeOpen(true)}
@@ -2009,7 +2011,11 @@ export default function TecnicoOrderDetailClient({
                       ? `Disponible cuando la orden esté en REPARANDO (actual: ${order.estadoActual})`
                       : !order.pagado && !order.esGarantia
                         ? "Pago pendiente del cliente para entregar"
-                        : "Finalizar y entregar servicio (QA)"}
+                        : !order.pinVerificado
+                          ? "Valida el PIN del cliente (Paso 1) para entregar"
+                          : evidenciasDespues.length + qaPhotos.length === 0
+                            ? "Sube al menos 1 foto QA (Paso 2) para entregar"
+                            : "Finalizar y entregar servicio (QA)"}
                   </Button>
                 </div>
               )}

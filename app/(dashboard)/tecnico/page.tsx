@@ -160,6 +160,25 @@ export default async function TecnicoDashboard() {
       };
     }
 
+    if (nuevo_estado === "FINALIZADO" && !servicio.pin_verificado) {
+      return {
+        ok: false,
+        message:
+          "Protocolo QA incompleto: valida primero el PIN de seguridad del cliente antes de entregar.",
+      };
+    }
+
+    if (
+      nuevo_estado === "FINALIZADO" &&
+      !(servicio.evidencias || []).some((e) => e.etapa === "DESPUES")
+    ) {
+      return {
+        ok: false,
+        message:
+          "Protocolo QA incompleto: sube al menos 1 fotografía de evidencia QA (Después) en el expediente antes de entregar.",
+      };
+    }
+
     let costoNum: number | undefined;
     let diagnosticoVal: string | undefined;
     let desgloseExacto: { concepto: string; tipo: "REFACCION" | "MANO_OBRA"; costo: number }[] | undefined;

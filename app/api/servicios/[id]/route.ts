@@ -499,6 +499,15 @@ export async function PATCH(
           { status: 400 }
         );
       }
+      if (!servicioRaw.pin_verificado) {
+        return NextResponse.json(
+          {
+            error:
+              "Protocolo QA incompleto: valida primero el PIN de seguridad del titular antes de finalizar y entregar.",
+          },
+          { status: 400 }
+        );
+      }
       const rawFotos = Array.isArray(body.evidencias_entrega) ? body.evidencias_entrega : [];
       const evidenciasNuevas: EvidenciaFoto[] = rawFotos
         .filter((e: { url?: string }) => typeof e?.url === "string" && e.url.length > 0)
@@ -508,6 +517,19 @@ export async function PATCH(
           caption: String(e.caption || "Equipo calibrado y verificado para entrega QA").trim(),
           etapa: "DESPUES",
         }));
+
+      const existingQaFotos = (servicioRaw.evidencias || []).filter(
+        (e) => e.etapa === "DESPUES"
+      );
+      if (existingQaFotos.length + evidenciasNuevas.length === 0) {
+        return NextResponse.json(
+          {
+            error:
+              "Protocolo QA incompleto: adjunta al menos 1 fotografía de evidencia QA (Después) antes de entregar.",
+          },
+          { status: 400 }
+        );
+      }
 
       const notaQa = String(body.nota_qa || "").trim();
       registrarCambioEstadoServicio({
