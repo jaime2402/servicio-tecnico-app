@@ -73,12 +73,13 @@ export default async function TallerAgendaPage() {
     subtitulo: s.problema_reportado,
     clienteNombre: `${s.usuarios.nom_1} ${s.usuarios.apellido_1}`,
     modalidad: s.modalidad || "DOMICILIO",
-    fecha: s.cita_fecha || addDaysYmd(hoyIso, idx === 0 ? 0 : idx),
+    fecha: (s.cita_fecha ? String(s.cita_fecha).slice(0, 10) : null) || addDaysYmd(hoyIso, idx === 0 ? 0 : idx),
     hora: s.cita_hora || `${String(10 + ((idx * 2) % 7)).padStart(2, "0")}:00`,
     estado: s.historial_estados[0]?.estado || "RECIBIDO",
     idTecnico: s.id_tecnico,
     tecnicoNombre: s.tecnicos ? `${s.tecnicos.nom_1} ${s.tecnicos.apellido_1}` : null,
     codigoQr: s.equipos.codigo_qr,
+    tieneCita: Boolean(s.cita_fecha),
   }));
 
   const linkedCitaCodes = new Set(
@@ -106,12 +107,13 @@ export default async function TallerAgendaPage() {
         subtitulo: c.falla,
         clienteNombre: cli ? `${cli.nom_1} ${cli.apellido_1}` : "Cliente agendado",
         modalidad: c.modalidad,
-        fecha: c.fecha,
+        fecha: String(c.fecha || hoyIso).slice(0, 10),
         hora: c.hora,
         estado: c.estado,
         idTecnico: null,
         tecnicoNombre: null,
         codigoQr: c.codigo,
+        tieneCita: true,
       };
     });
 

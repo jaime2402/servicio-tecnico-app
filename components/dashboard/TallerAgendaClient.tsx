@@ -51,6 +51,7 @@ export interface TallerAgendaItem {
   idTecnico: number | null;
   tecnicoNombre: string | null;
   codigoQr: string;
+  tieneCita?: boolean;
 }
 
 const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
@@ -103,7 +104,14 @@ export default function TallerAgendaClient({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const init = parseYmd(hoyIso);
+  const hoyPrefix = hoyIso.slice(0, 7);
+  const hasTodayMonthItems = items.some((i) => String(i.fecha).slice(0, 7) === hoyPrefix);
+  const firstUpcomingItem = items.find((i) => String(i.fecha).slice(0, 10) >= hoyIso) || items[0];
+  const init = parseYmd(
+    !hasTodayMonthItems && firstUpcomingItem
+      ? String(firstUpcomingItem.fecha).slice(0, 10)
+      : hoyIso
+  );
 
   const [viewYear, setViewYear] = useState(init.year);
   const [viewMonth, setViewMonth] = useState(init.month);
@@ -123,9 +131,10 @@ export default function TallerAgendaClient({
   const itemsByDate = useMemo(() => {
     const map = new Map<string, TallerAgendaItem[]>();
     for (const item of items) {
-      const list = map.get(item.fecha) || [];
+      const ymd = String(item.fecha || "").slice(0, 10);
+      const list = map.get(ymd) || [];
       list.push(item);
-      map.set(item.fecha, list);
+      map.set(ymd, list);
     }
     return map;
   }, [items]);
@@ -150,14 +159,19 @@ export default function TallerAgendaClient({
     return n;
   }, [itemsByDate, monthPrefix]);
 
+  const totalBusyDays = itemsByDate.size;
   const sinAsignarCount = items.filter((i) => i.kind === "ORDEN" && !i.idTecnico).length;
-  const citasConfirmadas = items.filter((i) => i.kind === "CITA" && i.estado === "CONFIRMADA").length;
+  const citasConfirmadas = items.filter(
+    (i) =>
+      (i.kind === "CITA" && i.estado === "CONFIRMADA") ||
+      (i.kind === "ORDEN" && i.tieneCita && i.estado.toUpperCase() !== "CANCELADO")
+  ).length;
 
   const filtered = useMemo(() => {
     const base = selectedDate ? itemsByDate.get(selectedDate) || [] : items;
     return base.filter((i) => {
       if (techFilter === "UNASSIGNED") return i.kind === "ORDEN" && !i.idTecnico;
-      if (techFilter === "CITAS") return i.kind === "CITA";
+      if (techFilter === "CITAS") return i.kind === "CITA" || Boolean(i.tieneCita);
       if (techFilter !== "ALL") return String(i.idTecnico || "") === techFilter;
       return true;
     });
@@ -307,7 +321,7 @@ export default function TallerAgendaClient({
         <KpiMetricCard
           label="Trabajos en agenda"
           value={String(items.length)}
-          delta={`${busyDays} día${busyDays === 1 ? "" : "s"} ocupados`}
+          delta={`${totalBusyDays} día${totalBusyDays === 1 ? "" : "s"} ocupados`}
           subtitle={`Sincronizado con la Agenda de tus técnicos`}
           positive
         />
