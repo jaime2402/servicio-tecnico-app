@@ -51,7 +51,11 @@ export async function GET(
 
   await syncStoreWithSupabase();
 
-  const servicioRaw = mockStore.servicios.find((s) => s.id_service === idServicio);
+  let servicioRaw = mockStore.servicios.find((s) => s.id_service === idServicio);
+  if (!servicioRaw) {
+    await syncStoreWithSupabase(true);
+    servicioRaw = mockStore.servicios.find((s) => s.id_service === idServicio);
+  }
   if (!servicioRaw) {
     return NextResponse.json({ error: "Orden no encontrada" }, { status: 404 });
   }
@@ -99,7 +103,11 @@ export async function PATCH(
 
     await syncStoreWithSupabase();
 
-    const servicioRaw = mockStore.servicios.find((s) => s.id_service === idServicio);
+    let servicioRaw = mockStore.servicios.find((s) => s.id_service === idServicio);
+    if (!servicioRaw) {
+      await syncStoreWithSupabase(true);
+      servicioRaw = mockStore.servicios.find((s) => s.id_service === idServicio);
+    }
     if (!servicioRaw) {
       return NextResponse.json({ error: "Orden no encontrada" }, { status: 404 });
     }
@@ -450,21 +458,54 @@ export async function PATCH(
             ? `${servicioRaw.cita_fecha} · ${servicioRaw.cita_hora} h`
             : "nueva ventana acordada";
         servicioRaw.eta_estimada = `Cita reagendada · ${nuevaVentana}`;
+        const msgReagendar = `[CITA REAGENDADA] Nueva ventana: ${nuevaVentana}. Motivo: ${nota}`;
         mockStore.mensajes_chat.push({
           id_mensaje: getNextId(mockStore.mensajes_chat, (m) => m.id_mensaje),
           id_servicio: idServicio,
           remitente_tipo: "SISTEMA",
-          mensaje: `[CITA REAGENDADA] Nueva ventana: ${nuevaVentana}. Motivo: ${nota}`,
+          mensaje: msgReagendar,
           fecha_envio: new Date(),
         });
+        try {
+          const sb = getServiceSupabase();
+          await Promise.all([
+            sb
+              .from("servicios")
+              .update({
+                cita_fecha: servicioRaw.cita_fecha,
+                cita_hora: servicioRaw.cita_hora,
+                eta_estimada: servicioRaw.eta_estimada,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id_service", idServicio),
+            sb.from("mensajes_chat").insert({
+              id_servicio: idServicio,
+              remitente_tipo: "SISTEMA",
+              mensaje: msgReagendar,
+            }),
+          ]);
+        } catch (err) {
+          console.warn("Aviso persistiendo reagendamiento en Supabase:", err);
+        }
       } else if (tipo === "CLIENTE_AUSENTE") {
+        const msgAusente = `[CLIENTE AUSENTE] El especialista registró visita sin respuesta: ${nota}`;
         mockStore.mensajes_chat.push({
           id_mensaje: getNextId(mockStore.mensajes_chat, (m) => m.id_mensaje),
           id_servicio: idServicio,
           remitente_tipo: "SISTEMA",
-          mensaje: `[CLIENTE AUSENTE] El especialista registró visita sin respuesta: ${nota}`,
+          mensaje: msgAusente,
           fecha_envio: new Date(),
         });
+        try {
+          const sb = getServiceSupabase();
+          await sb.from("mensajes_chat").insert({
+            id_servicio: idServicio,
+            remitente_tipo: "SISTEMA",
+            mensaje: msgAusente,
+          });
+        } catch (err) {
+          console.warn("Aviso persistiendo ausencia en Supabase:", err);
+        }
       } else if (tipo === "IRREPARABLE") {
         registrarCambioEstadoServicio({
           idServicio,
@@ -476,6 +517,7 @@ export async function PATCH(
         return NextResponse.json({ error: "Tipo de incidencia inválido" }, { status: 400 });
       }
 
+      invalidateSyncCache();
       const payload = serializeOrderLivePayload(idServicio);
       return NextResponse.json(payload ? sanitizeForRole(payload, role) : null);
     }
