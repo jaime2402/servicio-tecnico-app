@@ -1636,14 +1636,20 @@ export default function TecnicoOrderDetailClient({
 
                   <Button
                     type="button"
-                    disabled={order.estadoActual !== "REPARANDO" || busyAction !== null}
+                    disabled={
+                      order.estadoActual !== "REPARANDO" ||
+                      (!order.pagado && !order.esGarantia) ||
+                      busyAction !== null
+                    }
                     onClick={() => setConfirmFinalizeOpen(true)}
-                    className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold uppercase tracking-wider"
+                    className="w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold uppercase tracking-wider"
                   >
                     <CheckCircle2 className="w-4 h-4 mr-2" aria-hidden="true" />
-                    {order.estadoActual === "REPARANDO"
-                      ? "Finalizar y entregar servicio (QA)"
-                      : `Disponible cuando la orden esté en REPARANDO (actual: ${order.estadoActual})`}
+                    {order.estadoActual !== "REPARANDO"
+                      ? `Disponible cuando la orden esté en REPARANDO (actual: ${order.estadoActual})`
+                      : !order.pagado && !order.esGarantia
+                        ? "Pago pendiente del cliente para entregar"
+                        : "Finalizar y entregar servicio (QA)"}
                   </Button>
                 </div>
               )}

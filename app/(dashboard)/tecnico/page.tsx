@@ -143,6 +143,14 @@ export default async function TecnicoDashboard() {
       };
     }
 
+    if (nuevo_estado === "FINALIZADO" && !servicio.es_garantia && !servicio.pagado) {
+      return {
+        ok: false,
+        message:
+          "El cliente aún no ha realizado el pago. No puedes finalizar ni entregar el equipo hasta confirmar el pago.",
+      };
+    }
+
     let costoNum: number | undefined;
     let diagnosticoVal: string | undefined;
     let desgloseExacto: { concepto: string; tipo: "REFACCION" | "MANO_OBRA"; costo: number }[] | undefined;

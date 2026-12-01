@@ -1401,14 +1401,22 @@ export default function TecnicoDashboardClient({
 
                         <Button
                           type="button"
-                          disabled={submittingOrderId !== null}
+                          disabled={
+                            submittingOrderId !== null ||
+                            (!servicio.pagado && !servicio.esGarantia)
+                          }
                           onClick={() => setConfirmFinalizeOrder(servicio)}
-                          className="flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs uppercase tracking-wider cursor-pointer"
+                          className="flex-1 h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold text-xs uppercase tracking-wider cursor-pointer"
                         >
                           {submittingOrderId === servicio.id_service ? (
                             <>
                               <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden="true" />
                               Finalizando...
+                            </>
+                          ) : !servicio.pagado && !servicio.esGarantia ? (
+                            <>
+                              <AlertCircle className="w-4 h-4 mr-2" aria-hidden="true" />
+                              Pago pendiente para entregar
                             </>
                           ) : (
                             <>

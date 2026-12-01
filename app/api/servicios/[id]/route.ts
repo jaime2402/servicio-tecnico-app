@@ -388,6 +388,15 @@ export async function PATCH(
       if (role !== "TECNICO" && role !== "ADMIN") {
         return NextResponse.json({ error: "Acción no permitida" }, { status: 403 });
       }
+      if (!servicioRaw.es_garantia && !servicioRaw.pagado) {
+        return NextResponse.json(
+          {
+            error:
+              "El cliente aún no ha realizado el pago. No puedes finalizar ni entregar el equipo hasta confirmar el pago.",
+          },
+          { status: 400 }
+        );
+      }
       const rawFotos = Array.isArray(body.evidencias_entrega) ? body.evidencias_entrega : [];
       const evidenciasNuevas: EvidenciaFoto[] = rawFotos
         .filter((e: { url?: string }) => typeof e?.url === "string" && e.url.length > 0)
