@@ -71,6 +71,33 @@ export async function GET(
     return NextResponse.json({ error: "Acceso denegado" }, { status: 403 });
   }
 
+  // Lectura fresca de esta orden para reflejar cambios en tiempo real (cotización, pago, estado)
+  try {
+    const sb = getServiceSupabase();
+    const { data: fresh } = await sb
+      .from("servicios")
+      .select("*")
+      .eq("id_service", idServicio)
+      .maybeSingle();
+    if (fresh) {
+      servicioRaw.id_tecnico = fresh.id_tecnico ?? null;
+      servicioRaw.diagnostico_tecnico = fresh.diagnostico_tecnico ?? null;
+      servicioRaw.costo_total = Number(fresh.costo_total ?? 0);
+      servicioRaw.pagado = Boolean(fresh.pagado);
+      servicioRaw.eta_estimada = fresh.eta_estimada ?? servicioRaw.eta_estimada;
+      if (Array.isArray(fresh.cotizacion_desglose)) {
+        servicioRaw.cotizacion_desglose = fresh.cotizacion_desglose as CotizacionDesgloseItem[];
+      }
+      if (Array.isArray(fresh.evidencias)) {
+        servicioRaw.evidencias = fresh.evidencias as EvidenciaFoto[];
+      }
+      if (fresh.cita_fecha !== undefined) servicioRaw.cita_fecha = fresh.cita_fecha;
+      if (fresh.cita_hora !== undefined) servicioRaw.cita_hora = fresh.cita_hora;
+    }
+  } catch {
+    // fallback a mockStore si Supabase no responde
+  }
+
   const payload = serializeOrderLivePayload(idServicio);
   if (!payload) {
     return NextResponse.json({ error: "Orden no encontrada" }, { status: 404 });
@@ -282,13 +309,38 @@ export async function PATCH(
             ...evidenciasNuevas.filter((e) => !seen.has(e.url)),
           ];
         }
+        const msgActualizacion = `[COTIZACIÓN ACTUALIZADA] El especialista ajustó el presupuesto a $${servicioRaw.costo_total.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN (${etaEstimada}).`;
         mockStore.mensajes_chat.push({
           id_mensaje: getNextId(mockStore.mensajes_chat, (m) => m.id_mensaje),
           id_servicio: idServicio,
           remitente_tipo: "SISTEMA",
-          mensaje: `[COTIZACIÓN ACTUALIZADA] El especialista ajustó el presupuesto a $${servicioRaw.costo_total.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN (${etaEstimada}).`,
+          mensaje: msgActualizacion,
           fecha_envio: new Date(),
         });
+
+        try {
+          const sb = getServiceSupabase();
+          await Promise.all([
+            sb
+              .from("servicios")
+              .update({
+                diagnostico_tecnico: servicioRaw.diagnostico_tecnico,
+                cotizacion_desglose: servicioRaw.cotizacion_desglose as unknown as Record<string, unknown>[],
+                costo_total: servicioRaw.costo_total,
+                eta_estimada: servicioRaw.eta_estimada,
+                evidencias: (servicioRaw.evidencias || []) as unknown as Record<string, unknown>[],
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id_service", idServicio),
+            sb.from("mensajes_chat").insert({
+              id_servicio: idServicio,
+              remitente_tipo: "SISTEMA",
+              mensaje: msgActualizacion,
+            }),
+          ]);
+        } catch (err) {
+          console.warn("Aviso actualizando cotización en Supabase:", err);
+        }
       } else {
         registrarCambioEstadoServicio({
           idServicio,
@@ -300,8 +352,26 @@ export async function PATCH(
           etaEstimada,
           evidenciasNuevas,
         });
+
+        try {
+          const sb = getServiceSupabase();
+          await sb
+            .from("servicios")
+            .update({
+              diagnostico_tecnico: servicioRaw.diagnostico_tecnico,
+              cotizacion_desglose: servicioRaw.cotizacion_desglose as unknown as Record<string, unknown>[],
+              costo_total: servicioRaw.costo_total,
+              eta_estimada: servicioRaw.eta_estimada,
+              evidencias: (servicioRaw.evidencias || []) as unknown as Record<string, unknown>[],
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id_service", idServicio);
+        } catch (err) {
+          console.warn("Aviso guardando nueva cotización en Supabase:", err);
+        }
       }
 
+      invalidateSyncCache();
       const payload = serializeOrderLivePayload(idServicio);
       return NextResponse.json(payload ? sanitizeForRole(payload, role) : null);
     }
