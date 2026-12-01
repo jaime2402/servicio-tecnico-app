@@ -28,6 +28,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Star,
   Store,
   UserCircle,
   Users,
@@ -187,6 +188,11 @@ function getNavGroups(
             href: "/taller/clientes",
             label: "Mis Clientes",
             icon: Users,
+          },
+          {
+            href: "/taller/valoraciones",
+            label: "Valoraciones",
+            icon: Star,
           },
           {
             href: "/taller/soporte",

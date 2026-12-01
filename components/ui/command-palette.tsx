@@ -24,6 +24,7 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Star,
   Store,
   Sun,
   UserCircle,
@@ -224,6 +225,14 @@ export function CommandPaletteModal({
                 keywords: "clientes resenas calificaciones historial",
                 icon: Users,
                 action: () => navigate("/taller/clientes"),
+              },
+              {
+                id: "tal-val",
+                group: "Gestión del Taller",
+                label: "Valoraciones y Estrellas del Taller",
+                keywords: "valoraciones estrellas resenas calificacion reputacion",
+                icon: Star,
+                action: () => navigate("/taller/valoraciones"),
               },
               {
                 id: "tal-sup",
