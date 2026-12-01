@@ -43,6 +43,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
+    await syncStoreWithSupabase();
     getFullTalleres();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;

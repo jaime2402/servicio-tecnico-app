@@ -10,6 +10,7 @@ import {
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
 import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { hashPassword } from "@/lib/password";
 
 export const dynamic = "force-dynamic";
 
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
     const rfc = String(body.rfc || "").trim().toUpperCase();
     const nombreDueno = String(body.nombre_dueno || "").trim();
     const emailDueno = String(body.email_dueno || "").trim().toLowerCase();
-    const passwordDueno = String(body.password_dueno || "123456");
+    const passwordDueno = String(body.password_dueno || "").trim();
     const telefono = String(body.telefono || "").trim() || "993 000 0000";
     const calleNumero = String(body.calle_numero || "").trim();
     const coordenadasGps =
@@ -115,6 +116,8 @@ export async function POST(request: Request) {
     const precio =
       planInicial === "PARTNER" ? 999 : planInicial === "PRO" ? 499 : 0;
 
+    const hashedPasswordDueno = hashPassword(passwordDueno);
+
     const nuevoTaller = {
       id_taller: nuevoId,
       razon_social: razonSocial,
@@ -130,7 +133,7 @@ export async function POST(request: Request) {
       abierto: true,
       descripcion: "Centro de servicio técnico verificado por LinkFix HQ.",
       email_dueno: emailDueno,
-      password_dueno: passwordDueno,
+      password_dueno: hashedPasswordDueno,
       nombre_dueno: nombreDueno || razonSocial,
       codigo_invitacion: `LFX-TAL-${codeSuffix}`,
       suscripcion: {
@@ -173,7 +176,7 @@ export async function POST(request: Request) {
           abierto: true,
           descripcion: nuevoTaller.descripcion,
           email_dueno: emailDueno,
-          password_dueno: passwordDueno,
+          password_dueno: hashedPasswordDueno,
           codigo_invitacion: nuevoTaller.codigo_invitacion,
         })
         .select()

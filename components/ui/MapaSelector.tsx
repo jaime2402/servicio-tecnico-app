@@ -89,14 +89,29 @@ function MapController({
   const map = useMap();
 
   useEffect(() => {
+    const container = map.getContainer();
     const timer = window.setTimeout(() => {
       try {
-        map.invalidateSize();
+        map.invalidateSize({ animate: false });
       } catch {
         // contenedor oculto
       }
-    }, 150);
-    return () => window.clearTimeout(timer);
+    }, 180);
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            try {
+              map.invalidateSize({ animate: false });
+            } catch {
+              // contenedor oculto
+            }
+          })
+        : null;
+    observer?.observe(container);
+    return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
   }, [map]);
 
   useEffect(() => {
@@ -425,6 +440,10 @@ export default function MapaSelector({
         center={[17.9895, -92.9475]}
         zoom={14}
         zoomControl={false}
+        zoomSnap={0.5}
+        zoomDelta={0.5}
+        wheelDebounceTime={40}
+        wheelPxPerZoomLevel={90}
         className="h-full w-full"
       >
         <ZoomControl position="bottomright" />
@@ -433,6 +452,8 @@ export default function MapaSelector({
           url={activeTile.url}
           attribution={activeTile.attribution}
           maxZoom={activeTile.maxZoom}
+          keepBuffer={4}
+          updateWhenZooming={false}
         />
         <MapController target={flyTarget} zoom={flyZoom} />
         <MapEvents

@@ -2,11 +2,20 @@ import { getServiceSupabase } from "@/lib/supabase";
 import { mockStore, type MockStore } from "@/lib/mock-data";
 
 let lastSyncTime = 0;
+let inFlightSync: Promise<void> | null = null;
 const SYNC_INTERVAL_MS = 10000; // 10 segundos de caché para evitar sobrecargar Supabase
 
 /**
+ * Invalida el caché de sincronización para forzar una lectura fresca en la siguiente consulta
+ * (útil tras mutaciones entre perfiles: Admin, Taller, Técnico o Cliente).
+ */
+export function invalidateSyncCache(): void {
+  lastSyncTime = 0;
+}
+
+/**
  * Sincroniza dinámicamente el almacén en memoria con los registros reales de Supabase.
- * Permite que todas las vistas y Server Components operen con datos reales de la base de datos.
+ * Utiliza deduplicación single-flight para evitar ráfagas de consultas paralelas.
  */
 export async function syncStoreWithSupabase(force = false): Promise<void> {
   const now = Date.now();
@@ -14,11 +23,19 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     return;
   }
 
-  try {
+  if (inFlightSync) {
+    return inFlightSync;
+  }
+
+  inFlightSync = (async () => {
+    try {
     const sb = getServiceSupabase();
 
     // Consultas en paralelo para máximo rendimiento
     const [
+      adminsRes,
+      direccionesRes,
+      tiposEquipoRes,
       talleresRes,
       tecnicosRes,
       usuariosRes,
@@ -32,7 +49,13 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
       solicitudesRefRes,
       suscripcionesRes,
       vinculacionesRes,
+      resenasRes,
+      ticketsRes,
+      configRes,
     ] = await Promise.all([
+      sb.from("admin_users").select("*"),
+      sb.from("direcciones").select("*"),
+      sb.from("tipos_equipo").select("*"),
       sb.from("talleres").select("*"),
       sb.from("tecnicos").select("*"),
       sb.from("usuarios").select("*"),
@@ -46,10 +69,43 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
       sb.from("solicitudes_refacciones").select("*"),
       sb.from("suscripciones_taller").select("*"),
       sb.from("solicitudes_vinculacion_taller").select("*"),
+      sb.from("resenas").select("*"),
+      sb.from("tickets_soporte").select("*"),
+      sb.from("configuracion_plataforma").select("*").eq("id", 1).maybeSingle(),
     ]);
 
+    // 0. Administradores, Direcciones y Tipos de Equipo
+    if (adminsRes.data) {
+      mockStore.admins = adminsRes.data.map((a: any) => ({
+        id_admin: a.id_admin,
+        nombre: a.nombre,
+        email: a.email,
+        password: a.password_hash || "",
+        nivel_privilegio: a.nivel_privilegio || "SUPERADMIN",
+      }));
+    }
+
+    if (direccionesRes.data) {
+      mockStore.direcciones = direccionesRes.data.map((d: any) => ({
+        id_direccion: d.id_direccion,
+        id_usuario: d.id_usuario ?? null,
+        calle_numero: d.calle_numero,
+        colonia: d.colonia ?? null,
+        coordenadas_gps: d.coordenadas_gps ?? null,
+        etiqueta: d.etiqueta ?? "Casa",
+        principal: Boolean(d.principal),
+      }));
+    }
+
+    if (tiposEquipoRes.data) {
+      mockStore.tipos_equipo = tiposEquipoRes.data.map((te: any) => ({
+        id_tipo: te.id_tipo,
+        nombre_tipo: te.nombre_tipo,
+      }));
+    }
+
     // 1. Talleres
-    if (talleresRes.data && talleresRes.data.length > 0) {
+    if (talleresRes.data) {
       mockStore.talleres = talleresRes.data.map((t: any) => ({
         id_taller: t.id_taller,
         razon_social: t.razon_social,
@@ -65,13 +121,13 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
         abierto: t.abierto ?? true,
         descripcion: t.descripcion || "",
         email_dueno: t.email_dueno || "",
-        password_dueno: t.password_dueno || "taller123",
+        password_dueno: t.password_dueno || "",
         codigo_invitacion: t.codigo_invitacion || `LFX-TAL-${t.id_taller}`,
       }));
     }
 
     // 2. Técnicos
-    if (tecnicosRes.data && tecnicosRes.data.length > 0) {
+    if (tecnicosRes.data) {
       mockStore.tecnicos = tecnicosRes.data.map((tec: any) => ({
         id_tecnico: tec.id_tecnico,
         id_taller: tec.id_taller,
@@ -80,7 +136,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
         apellido_1: tec.apellido_1,
         apellido_2: tec.apellido_2,
         email: tec.email,
-        password: tec.password_hash || "tecnico123",
+        password: tec.password_hash || "",
         telefono: tec.telefono,
         disponible: tec.disponible ?? true,
         especialidadIds: [1, 2],
@@ -88,7 +144,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     }
 
     // 3. Usuarios / Clientes
-    if (usuariosRes.data && usuariosRes.data.length > 0) {
+    if (usuariosRes.data) {
       mockStore.usuarios = usuariosRes.data.map((u: any) => ({
         id_usuario: u.id_usuario,
         nom_1: u.nom_1,
@@ -96,7 +152,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
         apellido_1: u.apellido_1,
         apellido_2: u.apellido_2,
         email: u.email,
-        password: u.password_hash || "cliente123",
+        password: u.password_hash || "",
         telefono: u.telefono,
         role: u.role || "CLIENTE",
         datos_fiscales: u.datos_fiscales as any,
@@ -105,7 +161,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     }
 
     // 4. Equipos
-    if (equiposRes.data && equiposRes.data.length > 0) {
+    if (equiposRes.data) {
       mockStore.equipos = equiposRes.data.map((eq: any) => ({
         id_equipo: eq.id_equipo,
         id_usuario: eq.id_usuario,
@@ -119,7 +175,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     }
 
     // 5. Servicios / Órdenes
-    if (serviciosRes.data && serviciosRes.data.length > 0) {
+    if (serviciosRes.data) {
       mockStore.servicios = serviciosRes.data.map((s: any) => ({
         id_service: s.id_service,
         id_cliente: s.id_cliente,
@@ -153,7 +209,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     }
 
     // 6. Citas
-    if (citasRes.data && citasRes.data.length > 0) {
+    if (citasRes.data) {
       mockStore.citas = citasRes.data.map((c: any) => ({
         id_cita: c.id_cita,
         id_usuario: c.id_usuario,
@@ -172,7 +228,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     }
 
     // 7. Refacciones
-    if (refaccionesRes.data && refaccionesRes.data.length > 0) {
+    if (refaccionesRes.data) {
       mockStore.refacciones_taller = refaccionesRes.data.map((r: any) => ({
         id_refaccion: r.id_refaccion,
         id_taller: r.id_taller,
@@ -189,7 +245,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     }
 
     // 8. Historial de estados
-    if (historialRes.data && historialRes.data.length > 0) {
+    if (historialRes.data) {
       mockStore.historial_estados = historialRes.data.map((h: any) => ({
         id_historial: h.id_historial,
         id_servicio: h.id_servicio,
@@ -201,7 +257,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     }
 
     // 9. Mensajes de chat
-    if (mensajesRes.data && mensajesRes.data.length > 0) {
+    if (mensajesRes.data) {
       mockStore.mensajes_chat = mensajesRes.data.map((m: any) => ({
         id_mensaje: m.id_mensaje,
         id_servicio: m.id_servicio,
@@ -213,7 +269,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     }
 
     // 10. Solicitudes de refacciones especiales
-    if (solicitudesRefRes.data && solicitudesRefRes.data.length > 0) {
+    if (solicitudesRefRes.data) {
       mockStore.solicitudes_refacciones = solicitudesRefRes.data.map((sr: any) => ({
         id_solicitud_ref: sr.id_solicitud_ref,
         id_taller: sr.id_taller,
@@ -229,7 +285,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     }
 
     // 11. Anuncios de taller
-    if (anunciosRes.data && anunciosRes.data.length > 0) {
+    if (anunciosRes.data) {
       mockStore.anuncios = anunciosRes.data.map((ad: any) => ({
         id_anuncio: ad.id_anuncio,
         id_taller: ad.id_taller,
@@ -267,7 +323,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
     }
 
     // 13. Solicitudes de vinculación de técnicos
-    if (vinculacionesRes.data && vinculacionesRes.data.length > 0) {
+    if (vinculacionesRes.data) {
       mockStore.solicitudes_tecnicos = vinculacionesRes.data.map((sv: any) => ({
         id_solicitud: sv.id_solicitud,
         id_tecnico: sv.id_tecnico,
@@ -280,8 +336,74 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
       }));
     }
 
-    lastSyncTime = now;
-  } catch (err) {
-    console.warn("Aviso: No se pudo completar la sincronización con Supabase:", err);
-  }
+    // 14. Reseñas
+    if (resenasRes.data) {
+      mockStore.resenas = resenasRes.data.map((r: any) => {
+        const fechaPub = r.fecha_publicacion ?? r.fecha ?? new Date().toISOString();
+        const score = Number(r.estrellas ?? r.calificacion ?? 5);
+        return {
+          id_rese_a: r.id_resena ?? r.id_rese_a,
+          id_servicio: r.id_servicio,
+          id_usuario: r.id_usuario,
+          id_tecnico: r.id_tecnico ?? null,
+          calificacion: score,
+          estrellas: score,
+          comentario: r.comentario ?? null,
+          fecha: new Date(fechaPub),
+          fecha_publicacion: new Date(fechaPub),
+          respuesta_tecnico: r.respuesta_tecnico ?? null,
+          fecha_respuesta: r.fecha_respuesta ? new Date(r.fecha_respuesta) : null,
+        };
+      });
+    }
+
+    // 15. Tickets de soporte
+    if (ticketsRes.data) {
+      mockStore.tickets_soporte = ticketsRes.data.map((tk: any) => ({
+        id_ticket: tk.id_ticket,
+        folio: tk.folio || `SUP-${1000 + tk.id_ticket}`,
+        creador_role: tk.creador_role,
+        creador_id: tk.creador_id,
+        creador_nombre: tk.creador_nombre || "Usuario LinkFix",
+        creador_email: tk.creador_email || "",
+        sucursal_nombre: tk.sucursal_nombre ?? null,
+        id_servicio: tk.id_servicio ?? null,
+        categoria: tk.categoria || "Soporte General",
+        prioridad: tk.prioridad || "MEDIA",
+        estado: tk.estado || "ABIERTO",
+        asunto: tk.asunto,
+        creado_en: new Date(tk.fecha_creacion || Date.now()),
+        actualizado_en: new Date(tk.updated_at || tk.fecha_creacion || Date.now()),
+        mensajes: Array.isArray(tk.mensajes)
+          ? tk.mensajes.map((m: any) => ({
+              ...m,
+              fecha_envio: new Date(m.fecha_envio || Date.now()),
+            }))
+          : [],
+      }));
+    }
+
+    // 16. Configuración global
+    if (configRes.data) {
+      mockStore.config_plataforma = {
+        garantia_estandar_dias: mockStore.config_plataforma?.garantia_estandar_dias ?? 90,
+        sla_horas: mockStore.config_plataforma?.sla_horas ?? 24,
+        comision_base_pct: mockStore.config_plataforma?.comision_base_pct ?? 30,
+        comision_bono_pct: mockStore.config_plataforma?.comision_bono_pct ?? 35,
+        registro_talleres_abierto: mockStore.config_plataforma?.registro_talleres_abierto ?? true,
+        kyb_requerido: mockStore.config_plataforma?.kyb_requerido ?? true,
+        soporte_email: mockStore.config_plataforma?.soporte_email ?? "soporte@linkfix.com",
+        aviso_global: configRes.data.aviso_global || "",
+      };
+    }
+
+    lastSyncTime = Date.now();
+    } catch (err) {
+      console.warn("Aviso: No se pudo completar la sincronización con Supabase:", err);
+    } finally {
+      inFlightSync = null;
+    }
+  })();
+
+  return inFlightSync;
 }

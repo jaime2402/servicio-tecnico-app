@@ -124,10 +124,21 @@ function MapViewportSync({
   const map = useMap();
 
   useEffect(() => {
+    const container = map.getContainer();
     const timer = window.setTimeout(() => {
-      map.invalidateSize();
-    }, 150);
-    return () => window.clearTimeout(timer);
+      map.invalidateSize({ animate: false });
+    }, 180);
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            map.invalidateSize({ animate: false });
+          })
+        : null;
+    observer?.observe(container);
+    return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
   }, [map]);
 
   useEffect(() => {
@@ -249,12 +260,18 @@ export default function MapaTalleres({
         zoom={13}
         className="w-full h-full"
         zoomControl={true}
+        zoomSnap={0.5}
+        zoomDelta={0.5}
+        wheelDebounceTime={40}
+        wheelPxPerZoomLevel={90}
       >
         <TileLayer
           key={activeTile.url}
           attribution={activeTile.attribution}
           url={activeTile.url}
           maxZoom={activeTile.maxZoom}
+          keepBuffer={4}
+          updateWhenZooming={false}
         />
         <MapViewportSync target={selectedCoords} resetTick={resetTick} />
 

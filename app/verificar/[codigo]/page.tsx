@@ -2,6 +2,7 @@ import Link from "next/link";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { resolveVerificationCode } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import {
   ArrowLeft,
   Calendar,
@@ -36,6 +37,7 @@ export default async function VerificarQrPage({
 }: {
   params: Promise<{ codigo: string }>;
 }) {
+  await syncStoreWithSupabase();
   const { codigo } = await params;
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;

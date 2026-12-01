@@ -502,6 +502,19 @@ body::-webkit-scrollbar,
 .linkfix-map .leaflet-container {
   background: var(--muted);
   font-family: var(--font-sans);
+  transform: translateZ(0);
+}
+
+/* Evita que el preflight de Tailwind (img { max-width: 100%; height: auto }) parta o deforme los tiles al hacer zoom */
+.linkfix-map .leaflet-container img.leaflet-tile,
+.linkfix-map .leaflet-tile-pane img,
+.linkfix-map .leaflet-marker-pane img {
+  max-width: none !important;
+  max-height: none !important;
+}
+
+.linkfix-map .leaflet-zoom-anim .leaflet-zoom-animated {
+  will-change: transform;
 }
 
 .linkfix-map-dark .leaflet-container {
@@ -510,7 +523,6 @@ body::-webkit-scrollbar,
 
 .linkfix-map-dark .leaflet-tile-pane {
   filter: invert(100%) hue-rotate(196deg) brightness(90%) contrast(92%) saturate(78%);
-  transition: filter 220ms ease;
 }
 
 .linkfix-map .leaflet-control-zoom {

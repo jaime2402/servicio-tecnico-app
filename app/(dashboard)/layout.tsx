@@ -79,7 +79,11 @@ export default async function DashboardLayout({
   if (userRole === "ADMIN") {
     getFullTalleres();
     pendingOrdersCount =
-      mockStore.servicios.filter((s) => !s.id_tecnico).length || undefined;
+      getFullServicios().filter((s) => {
+        if (s.id_tecnico) return false;
+        const st = (s.historial_estados[0]?.estado || "RECIBIDO").toUpperCase();
+        return st !== "FINALIZADO" && st !== "COMPLETADO" && st !== "CANCELADO";
+      }).length || undefined;
     const globalSolicitudesPendientes = (mockStore.solicitudes_tecnicos || []).filter(
       (s) => s.estado === "PENDIENTE"
     ).length;
@@ -182,15 +186,8 @@ export default async function DashboardLayout({
         const st = (s.historial_estados[0]?.estado || "TÉCNICO ASIGNADO").toUpperCase();
         return st !== "FINALIZADO" && st !== "COMPLETADO" && st !== "CANCELADO";
       });
-      const colaSinAsignar = allFull.filter((s) => {
-        if (s.id_taller !== taller.id_taller || s.id_tecnico !== null) return false;
-        const st = (s.historial_estados[0]?.estado || "RECIBIDO").toUpperCase();
-        return st !== "CANCELADO" && st !== "FINALIZADO" && st !== "COMPLETADO";
-      }).length;
       pendingOrdersCount =
-        ordenesActivas.length + colaSinAsignar > 0
-          ? ordenesActivas.length + colaSinAsignar
-          : undefined;
+        ordenesActivas.length > 0 ? ordenesActivas.length : undefined;
 
       const citasSucursal = mockStore.citas.filter(
         (c) => c.id_taller === taller.id_taller && c.estado === "CONFIRMADA"

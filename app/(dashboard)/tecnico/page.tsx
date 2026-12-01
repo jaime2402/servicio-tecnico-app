@@ -8,7 +8,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { getServiceSupabase } from "@/lib/supabase";
 import TecnicoDashboardClient, {
   type TecnicoActionResult,
@@ -188,6 +188,7 @@ export default async function TecnicoDashboard() {
       console.warn("Aviso actualizando estado técnico en Supabase:", err);
     }
 
+    invalidateSyncCache();
     revalidatePath("/tecnico");
     revalidatePath("/tecnico/agenda");
     revalidatePath("/tecnico/historial");

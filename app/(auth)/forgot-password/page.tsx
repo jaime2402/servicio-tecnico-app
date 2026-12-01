@@ -62,8 +62,8 @@ export default function ForgotPasswordPage() {
 
     try {
       const res = await buscarUsuarioPorEmail(email.toLowerCase().trim());
-      if (res.exists && res.demoOtp) {
-        setOtp(res.demoOtp);
+      if (res.exists) {
+        setOtp(res.demoOtp || "");
         setUserOtp("");
         setResetToken("");
         setStep(2);
@@ -254,24 +254,26 @@ export default function ForgotPasswordPage() {
           {/* PASO 2 */}
           {step === 2 && (
             <form onSubmit={handleVerifyOtp} className="space-y-4">
-              <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 text-center space-y-1.5">
-                <p className="font-mono text-[10px] font-semibold uppercase tracking-widest text-primary">
-                  Código OTP de verificación (entorno demo)
-                </p>
-                <p className="font-mono text-2xl font-bold tracking-[0.25em] text-foreground tabular-nums">
-                  {otp}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Ingresa estos 6 dígitos abajo para continuar.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setUserOtp(otp)}
-                  className="inline-flex items-center h-8 px-3 rounded-lg bg-primary/12 hover:bg-primary/20 text-xs font-semibold text-primary transition-colors cursor-pointer"
-                >
-                  Autocompletar código demo
-                </button>
-              </div>
+              {otp && (
+                <div className="rounded-xl border border-primary/25 bg-primary/5 p-4 text-center space-y-1.5">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-widest text-primary">
+                    Código OTP de verificación (entorno demo)
+                  </p>
+                  <p className="font-mono text-2xl font-bold tracking-[0.25em] text-foreground tabular-nums">
+                    {otp}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Ingresa estos 6 dígitos abajo para continuar.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setUserOtp(otp)}
+                    className="inline-flex items-center h-8 px-3 rounded-lg bg-primary/12 hover:bg-primary/20 text-xs font-semibold text-primary transition-colors cursor-pointer"
+                  >
+                    Autocompletar código demo
+                  </button>
+                </div>
+              )}
 
               <div className="space-y-2.5">
                 <label
@@ -291,7 +293,7 @@ export default function ForgotPasswordPage() {
                   status={
                     error
                       ? "error"
-                      : userOtp.length === 6 && userOtp === otp
+                      : userOtp.length === 6 && Boolean(otp) && userOtp === otp
                         ? "success"
                         : "idle"
                   }

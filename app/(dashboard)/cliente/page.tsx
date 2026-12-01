@@ -1,5 +1,6 @@
 import { getFullServicios, getPublicAnunciosForClientes, mockStore } from "@/lib/mock-data";
 import { computeRemainingWarrantyDays } from "@/lib/order-serializer";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -10,6 +11,7 @@ import ClienteDashboardClient, {
 export const dynamic = "force-dynamic";
 
 export default async function ClienteDashboard() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as
     | { id: string; role: string; name?: string | null }
@@ -35,6 +37,7 @@ export default async function ClienteDashboard() {
       modelo: p.equipos.modelo,
       problema: p.problema_reportado,
       estado,
+      tallerNombre: p.talleres?.razon_social || null,
       tecnico: p.tecnicos ? `${p.tecnicos.nom_1} ${p.tecnicos.apellido_1}` : null,
       costoTotal: Number(p.costo_total || 0),
       pagado: Boolean(p.pagado),

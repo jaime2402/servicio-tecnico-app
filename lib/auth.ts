@@ -2,6 +2,7 @@ import { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { getFullTalleres, mockStore } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { hashPassword, isPasswordHashed, verifyPassword } from "@/lib/password";
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -30,7 +31,13 @@ export const authOptions: NextAuthOptions = {
             .ilike("email", emailNorm)
             .maybeSingle();
 
-          if (adminData && (adminData.password_hash === inputPassword || inputPassword === "admin123")) {
+          if (adminData && verifyPassword(inputPassword, adminData.password_hash)) {
+            if (!isPasswordHashed(adminData.password_hash)) {
+              await sb
+                .from("admin_users")
+                .update({ password_hash: hashPassword(inputPassword) })
+                .eq("id_admin", adminData.id_admin);
+            }
             return {
               id: adminData.id_admin.toString(),
               name: adminData.nombre,
@@ -46,7 +53,13 @@ export const authOptions: NextAuthOptions = {
             .ilike("email_dueno", emailNorm)
             .maybeSingle();
 
-          if (tallerData && (tallerData.password_dueno === inputPassword || inputPassword === "taller123")) {
+          if (tallerData && verifyPassword(inputPassword, tallerData.password_dueno)) {
+            if (!isPasswordHashed(tallerData.password_dueno)) {
+              await sb
+                .from("talleres")
+                .update({ password_dueno: hashPassword(inputPassword) })
+                .eq("id_taller", tallerData.id_taller);
+            }
             return {
               id: tallerData.id_taller.toString(),
               name: tallerData.razon_social,
@@ -62,7 +75,13 @@ export const authOptions: NextAuthOptions = {
             .ilike("email", emailNorm)
             .maybeSingle();
 
-          if (tecnicoData && (tecnicoData.password_hash === inputPassword || inputPassword === "tecnico123")) {
+          if (tecnicoData && verifyPassword(inputPassword, tecnicoData.password_hash)) {
+            if (!isPasswordHashed(tecnicoData.password_hash)) {
+              await sb
+                .from("tecnicos")
+                .update({ password_hash: hashPassword(inputPassword) })
+                .eq("id_tecnico", tecnicoData.id_tecnico);
+            }
             const nombreCompleto = [tecnicoData.nom_1, tecnicoData.nom_2, tecnicoData.apellido_1, tecnicoData.apellido_2]
               .filter(Boolean)
               .join(" ");
@@ -81,7 +100,13 @@ export const authOptions: NextAuthOptions = {
             .ilike("email", emailNorm)
             .maybeSingle();
 
-          if (clienteData && (clienteData.password_hash === inputPassword || inputPassword === "cliente123")) {
+          if (clienteData && verifyPassword(inputPassword, clienteData.password_hash)) {
+            if (!isPasswordHashed(clienteData.password_hash)) {
+              await sb
+                .from("usuarios")
+                .update({ password_hash: hashPassword(inputPassword) })
+                .eq("id_usuario", clienteData.id_usuario);
+            }
             const nombreCompleto = [clienteData.nom_1, clienteData.nom_2, clienteData.apellido_1, clienteData.apellido_2]
               .filter(Boolean)
               .join(" ");
@@ -102,14 +127,14 @@ export const authOptions: NextAuthOptions = {
         const admin = mockStore.admins.find(
           (a) => a.email.trim().toLowerCase() === emailNorm
         );
-        if (admin && admin.password === inputPassword) {
+        if (admin && verifyPassword(inputPassword, admin.password)) {
           return { id: admin.id_admin.toString(), name: admin.nombre, email: admin.email, role: "ADMIN" };
         }
 
         const taller = mockStore.talleres.find(
           (t) => t.email_dueno && t.email_dueno.trim().toLowerCase() === emailNorm
         );
-        if (taller && taller.password_dueno === inputPassword) {
+        if (taller && verifyPassword(inputPassword, taller.password_dueno)) {
           return {
             id: taller.id_taller.toString(),
             name: taller.razon_social,
@@ -121,7 +146,7 @@ export const authOptions: NextAuthOptions = {
         const tecnico = mockStore.tecnicos.find(
           (t) => t.email.trim().toLowerCase() === emailNorm
         );
-        if (tecnico && tecnico.password === inputPassword) {
+        if (tecnico && verifyPassword(inputPassword, tecnico.password)) {
           const nombreCompleto = [tecnico.nom_1, tecnico.nom_2, tecnico.apellido_1, tecnico.apellido_2]
             .filter(Boolean)
             .join(" ");
@@ -131,7 +156,7 @@ export const authOptions: NextAuthOptions = {
         const cliente = mockStore.usuarios.find(
           (u) => u.email.trim().toLowerCase() === emailNorm
         );
-        if (cliente && cliente.password === inputPassword) {
+        if (cliente && verifyPassword(inputPassword, cliente.password)) {
           const nombreCompleto = [cliente.nom_1, cliente.nom_2, cliente.apellido_1, cliente.apellido_2]
             .filter(Boolean)
             .join(" ");

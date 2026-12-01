@@ -4,6 +4,7 @@ import { authOptions } from "@/lib/auth";
 import { getFullTalleres, getNextId, mockStore } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
 import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { hashPassword } from "@/lib/password";
 
 export const dynamic = "force-dynamic";
 
@@ -102,12 +103,14 @@ export async function POST(request: Request) {
       );
     }
 
+    const hashedPassword = hashPassword(password);
+
     if (role === "ADMIN") {
       const nuevoAdmin = {
         id_admin: getNextId(mockStore.admins, (a) => a.id_admin),
         nombre,
         email,
-        password,
+        password: hashedPassword,
         nivel_privilegio: "ADMIN",
       };
       mockStore.admins.push(nuevoAdmin);
@@ -115,11 +118,11 @@ export async function POST(request: Request) {
       try {
         const sb = getServiceSupabase();
         const { data: dbAdm } = await sb
-          .from("admins")
+          .from("admin_users")
           .insert({
             nombre,
             email,
-            password_hash: password,
+            password_hash: hashedPassword,
             nivel_privilegio: "ADMIN",
           })
           .select()
@@ -154,7 +157,7 @@ export async function POST(request: Request) {
         apellido_1,
         apellido_2,
         email,
-        password,
+        password: hashedPassword,
         telefono,
         disponible: true,
         especialidadIds: [1],
@@ -171,7 +174,7 @@ export async function POST(request: Request) {
             apellido_1,
             apellido_2,
             email,
-            password_hash: password,
+            password_hash: hashedPassword,
             telefono,
             id_taller: nuevoTecnico.id_taller,
             disponible: true,
@@ -198,7 +201,7 @@ export async function POST(request: Request) {
       apellido_1,
       apellido_2,
       email,
-      password,
+      password: hashedPassword,
       telefono,
       role: "CLIENTE",
     };
@@ -214,7 +217,7 @@ export async function POST(request: Request) {
           apellido_1,
           apellido_2,
           email,
-          password_hash: password,
+          password_hash: hashedPassword,
           telefono,
           role: "CLIENTE",
         })

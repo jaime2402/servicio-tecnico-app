@@ -11,7 +11,7 @@ import {
   registrarCambioEstadoServicio,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
-import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +63,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
+    await syncStoreWithSupabase();
     getFullTalleres();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
@@ -178,6 +179,7 @@ export async function PATCH(request: Request) {
             other.motivo_respuesta = `El especialista fue aceptado en ${taller.razon_social}.`;
           }
         }
+        invalidateSyncCache();
         return NextResponse.json({
           success: true,
           message: `${tec.nom_1} ${tec.apellido_1} fue incorporado oficialmente a ${taller.razon_social}.`,
@@ -201,6 +203,7 @@ export async function PATCH(request: Request) {
           console.warn("Aviso rechazando vinculación en Supabase:", err);
         }
 
+        invalidateSyncCache();
         return NextResponse.json({
           success: true,
           message: `Solicitud de ${tec.nom_1} ${tec.apellido_1} rechazada.`,

@@ -2,10 +2,13 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getFullTalleres, getNextId, mockStore } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  await syncStoreWithSupabase();
   const talleres = getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
@@ -72,6 +75,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    await syncStoreWithSupabase();
     getFullTalleres();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
@@ -115,6 +119,14 @@ export async function POST(request: Request) {
               : "Vinculado a otra sucursal por código directo.";
         }
       }
+
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("tecnicos").update({ id_taller: taller.id_taller }).eq("id_tecnico", techId);
+      } catch (err) {
+        console.warn("Aviso vinculando técnico por código en Supabase:", err);
+      }
+      invalidateSyncCache();
 
       return NextResponse.json({
         success: true,
@@ -168,6 +180,26 @@ export async function POST(request: Request) {
       };
       mockStore.solicitudes_tecnicos.push(nueva);
 
+      try {
+        const sb = getServiceSupabase();
+        const { data: dbSol } = await sb
+          .from("solicitudes_vinculacion_taller")
+          .insert({
+            id_tecnico: techId,
+            id_taller: idTaller,
+            mensaje: nueva.mensaje,
+            estado: "PENDIENTE",
+          })
+          .select("id_solicitud")
+          .single();
+        if (dbSol?.id_solicitud) {
+          nueva.id_solicitud = dbSol.id_solicitud;
+        }
+      } catch (err) {
+        console.warn("Aviso creando solicitud de vinculación en Supabase:", err);
+      }
+      invalidateSyncCache();
+
       return NextResponse.json(
         {
           success: true,
@@ -191,6 +223,13 @@ export async function POST(request: Request) {
         );
       }
       mockStore.solicitudes_tecnicos!.splice(idx, 1);
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("solicitudes_vinculacion_taller").delete().eq("id_solicitud", idSolicitud);
+      } catch (err) {
+        console.warn("Aviso cancelando solicitud en Supabase:", err);
+      }
+      invalidateSyncCache();
       return NextResponse.json({
         success: true,
         message: "Solicitud retirada correctamente. Puedes elegir otra sucursal cuando gustes.",
@@ -199,6 +238,13 @@ export async function POST(request: Request) {
 
     if (body.action === "DESVINCULARSE") {
       tecnico.id_taller = null;
+      try {
+        const sb = getServiceSupabase();
+        await sb.from("tecnicos").update({ id_taller: null }).eq("id_tecnico", techId);
+      } catch (err) {
+        console.warn("Aviso desvinculando técnico en Supabase:", err);
+      }
+      invalidateSyncCache();
       return NextResponse.json({
         success: true,
         message: "Te has desvinculado de tu taller anterior. Elige una nueva sucursal para operar.",

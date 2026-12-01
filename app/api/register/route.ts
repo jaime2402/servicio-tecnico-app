@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getFullTalleres, mockStore, getNextId } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { hashPassword } from "@/lib/password";
 
 export async function POST(req: Request) {
   try {
@@ -117,6 +118,7 @@ export async function POST(req: Request) {
       }
 
       const nextTecId = getNextId(mockStore.tecnicos, (t) => t.id_tecnico);
+      const hashedPassword = hashPassword(String(password));
       const nuevoTecnico = {
         id_tecnico: nextTecId,
         nom_1: String(nom_1).trim(),
@@ -125,7 +127,7 @@ export async function POST(req: Request) {
         apellido_2: apellido_2 ? String(apellido_2).trim() : null,
         email: emailLower,
         telefono: String(telefono).trim(),
-        password: String(password),
+        password: hashedPassword,
         disponible: true,
         id_taller: assignedTallerId,
         especialidadIds: [1],
@@ -199,6 +201,7 @@ export async function POST(req: Request) {
         { status: 201 }
       );
     } else {
+      const hashedPassword = hashPassword(String(password));
       const nuevoCliente = {
         id_usuario: getNextId(mockStore.usuarios, (u) => u.id_usuario),
         nom_1: String(nom_1).trim(),
@@ -207,7 +210,7 @@ export async function POST(req: Request) {
         apellido_2: apellido_2 ? String(apellido_2).trim() : null,
         telefono: String(telefono).trim(),
         email: emailLower,
-        password: String(password),
+        password: hashedPassword,
         role: "CLIENTE",
       };
       mockStore.usuarios.push(nuevoCliente);

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getFullServicios, resolveVerificationCode } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 function sanitizePublicService(
   s: ReturnType<typeof getFullServicios>[number]
@@ -52,6 +53,7 @@ export async function GET(
   _request: Request,
   { params }: { params: Promise<{ codigo: string }> }
 ) {
+  await syncStoreWithSupabase();
   const { codigo } = await params;
   const match = resolveVerificationCode(codigo);
 

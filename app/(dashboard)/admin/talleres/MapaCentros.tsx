@@ -69,8 +69,17 @@ function FlyAdmin({
   const map = useMap();
 
   useEffect(() => {
-    const timer = window.setTimeout(() => map.invalidateSize(), 150);
-    return () => window.clearTimeout(timer);
+    const container = map.getContainer();
+    const timer = window.setTimeout(() => map.invalidateSize({ animate: false }), 180);
+    const observer =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => map.invalidateSize({ animate: false }))
+        : null;
+    observer?.observe(container);
+    return () => {
+      window.clearTimeout(timer);
+      observer?.disconnect();
+    };
   }, [map]);
 
   useEffect(() => {
@@ -273,12 +282,22 @@ export default function MapaCentros({ talleres }: { talleres: AdminTallerMapItem
           </div>
         </div>
 
-        <MapContainer center={targetCoords || DEFAULT_CENTER} zoom={13} className="w-full h-full">
+        <MapContainer
+          center={targetCoords || DEFAULT_CENTER}
+          zoom={13}
+          zoomSnap={0.5}
+          zoomDelta={0.5}
+          wheelDebounceTime={40}
+          wheelPxPerZoomLevel={90}
+          className="w-full h-full"
+        >
           <TileLayer
             key={activeTile.url}
             attribution={activeTile.attribution}
             url={activeTile.url}
             maxZoom={activeTile.maxZoom}
+            keepBuffer={4}
+            updateWhenZooming={false}
           />
           <FlyAdmin target={targetCoords} resetTick={resetTick} />
 

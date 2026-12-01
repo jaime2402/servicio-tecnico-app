@@ -4,7 +4,7 @@ import {
   registrarCambioEstadoServicio,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
-import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { revalidatePath } from "next/cache";
 import AdminDashboardClient, {
   type AdminOrderRow,
@@ -93,6 +93,7 @@ export default async function AdminDashboard() {
       console.warn("Aviso asignando técnico desde Admin en Supabase:", err);
     }
 
+    invalidateSyncCache();
     revalidatePath("/admin");
     revalidatePath("/taller");
     revalidatePath("/tecnico");

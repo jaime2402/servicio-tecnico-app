@@ -30,6 +30,7 @@ export interface ClienteOrderRow {
   modelo: string;
   problema: string;
   estado: string;
+  tallerNombre?: string | null;
   tecnico: string | null;
   costoTotal: number;
   pagado: boolean;
@@ -424,6 +425,7 @@ export default function ClienteDashboardClient({
 
                   <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span className="truncate">
+                      {pedido.tallerNombre ? `${pedido.tallerNombre} · ` : ""}
                       {pedido.tecnico ? `Técnico: ${pedido.tecnico}` : "Técnico por asignar"}
                     </span>
                     <span className="font-mono tabular-nums shrink-0">
@@ -534,9 +536,18 @@ export default function ClienteDashboardClient({
                         </Badge>
                       </td>
                       <td className="px-5 py-4 text-xs font-medium text-foreground">
-                        {pedido.tecnico || (
-                          <span className="text-muted-foreground">Por asignar</span>
-                        )}
+                        <div className="space-y-0.5">
+                          <div>
+                            {pedido.tecnico || (
+                              <span className="text-muted-foreground">Por asignar</span>
+                            )}
+                          </div>
+                          {pedido.tallerNombre && (
+                            <div className="text-[11px] text-muted-foreground truncate max-w-[180px]">
+                              {pedido.tallerNombre}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="px-5 py-4 text-xs text-muted-foreground tabular-nums">
                         {new Date(pedido.fechaIso).toLocaleDateString("es-MX", {

@@ -6,6 +6,7 @@ import {
   mockStore,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { hashPassword } from "@/lib/password";
 
 export async function POST(req: Request) {
   try {
@@ -92,6 +93,8 @@ export async function POST(req: Request) {
       .toUpperCase()
       .slice(0, 6) || "TALLER";
 
+    const hashedPasswordDueno = cleanEmail ? hashPassword(cleanPass) : undefined;
+
     const nuevoTaller = {
       id_taller: nextTallerId,
       razon_social: cleanRazon,
@@ -106,7 +109,7 @@ export async function POST(req: Request) {
       servicio_domicilio: Boolean(servicio_domicilio),
       abierto: true,
       email_dueno: cleanEmail || undefined,
-      password_dueno: cleanEmail ? cleanPass || "123456" : undefined,
+      password_dueno: hashedPasswordDueno,
       nombre_dueno: cleanDueno || "Encargado de sucursal",
       codigo_invitacion: `LFX-${slug}-${String(nextTallerId).padStart(2, "0")}26`,
       suscripcion: {
