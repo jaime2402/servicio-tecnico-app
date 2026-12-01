@@ -35,6 +35,7 @@ import { FileDropzone } from "@/components/ui/file-dropzone";
 import { useToast } from "@/components/ui/ToastProvider";
 import { readClientServicePrefs } from "@/lib/themes";
 import { cn } from "@/lib/utils";
+import { parseWorkshopHours, validateWorkshopDateTime } from "@/lib/workshop-hours";
 
 interface MapaSelectorProps {
   onLocationSelect: (coords: string, address: string) => void;
@@ -162,8 +163,6 @@ const MODALIDADES = [
   },
 ];
 
-const TIME_SLOTS = ["09:30", "11:00", "12:30", "14:00", "16:00", "17:30"];
-
 const QUICK_ADDRESSES = [
   {
     label: "Casa · Calle Reforma 450, Villahermosa",
@@ -176,7 +175,7 @@ const QUICK_ADDRESSES = [
 ];
 
 function getNextSevenDays() {
-  const days: { iso: string; weekday: string; dayNum: string; month: string }[] = [];
+  const days: { iso: string; weekday: string; dayNum: string; month: string; dayOfWeek: number }[] = [];
   const base = new Date();
   for (let i = 0; i < 7; i++) {
     const d = new Date(base.getTime() + i * 86400000);
@@ -190,6 +189,7 @@ function getNextSevenDays() {
       weekday,
       dayNum: String(d.getDate()).padStart(2, "0"),
       month: d.toLocaleDateString("es-MX", { month: "short" }).replace(".", ""),
+      dayOfWeek: d.getDay(),
     });
   }
   return days;
@@ -548,9 +548,28 @@ function NuevoServicioContent() {
     );
   };
 
+  const workshopHours = useMemo(
+    () => parseWorkshopHours(selectedTaller?.horario),
+    [selectedTaller?.horario]
+  );
+
+  const timeValidation = useMemo(() => {
+    if (!scheduleCita && modalidad !== "TALLER") {
+      return { valid: true as const };
+    }
+    return validateWorkshopDateTime(selectedTaller?.horario, citaHora, citaFecha);
+  }, [scheduleCita, modalidad, selectedTaller?.horario, citaHora, citaFecha]);
+
   const handleSubmit = async () => {
     if (!aceptoTerminos) {
       setError("Confirma la aceptación de los términos de diagnóstico y garantía para continuar.");
+      return;
+    }
+    if ((scheduleCita || modalidad === "TALLER") && !timeValidation.valid) {
+      setError(
+        timeValidation.reason ||
+          `Elige una hora dentro del horario permitido (${workshopHours.openStr} - ${workshopHours.lastAllowedStr} h).`
+      );
       return;
     }
     setError("");
@@ -1191,20 +1210,36 @@ function NuevoServicioContent() {
 
                 {(scheduleCita || modalidad === "TALLER") && (
                   <>
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card/80 px-3 py-2 text-[11px]">
+                      <span className="text-muted-foreground">
+                        Horario del taller:{" "}
+                        <strong className="text-foreground">
+                          {selectedTaller?.horario || "Lun-Sáb 09:00 - 19:00"}
+                        </strong>
+                      </span>
+                      <span className="font-mono font-semibold text-primary">
+                        Recepción hasta las {workshopHours.lastAllowedStr} h (cierre {workshopHours.closeStr} h)
+                      </span>
+                    </div>
+
                     <div className="flex sm:grid sm:grid-cols-7 gap-2 overflow-x-auto pb-1">
                       {days.map((d) => {
                         const selected = citaFecha === d.iso;
+                        const isClosedDay = !workshopHours.openDays.includes(d.dayOfWeek);
                         return (
                           <button
                             key={d.iso}
                             type="button"
+                            disabled={isClosedDay}
                             aria-pressed={selected}
                             onClick={() => setCitaFecha(d.iso)}
                             className={cn(
-                              "min-w-[60px] shrink-0 rounded-xl border py-2.5 px-2 text-center transition-all cursor-pointer",
-                              selected
-                                ? "border-primary bg-primary text-primary-foreground"
-                                : "border-border bg-card text-foreground hover:border-primary/50"
+                              "min-w-[60px] shrink-0 rounded-xl border py-2.5 px-2 text-center transition-all",
+                              isClosedDay
+                                ? "border-border/50 bg-muted/40 text-muted-foreground/40 cursor-not-allowed line-through"
+                                : selected
+                                  ? "border-primary bg-primary text-primary-foreground cursor-pointer"
+                                  : "border-border bg-card text-foreground hover:border-primary/50 cursor-pointer"
                             )}
                           >
                             <span className="block text-[11px] uppercase opacity-80">
@@ -1219,27 +1254,54 @@ function NuevoServicioContent() {
                       })}
                     </div>
 
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                      {TIME_SLOTS.map((slot) => {
-                        const active = citaHora === slot;
-                        return (
-                          <button
-                            key={slot}
-                            type="button"
-                            aria-pressed={active}
-                            onClick={() => setCitaHora(slot)}
-                            className={cn(
-                              "h-10 rounded-xl border font-mono text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1",
-                              active
-                                ? "border-primary bg-primary/12 text-primary"
-                                : "border-border bg-card text-foreground hover:border-primary/40"
-                            )}
-                          >
-                            <Clock className="w-3 h-3" aria-hidden="true" />
-                            {slot}
-                          </button>
-                        );
-                      })}
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                        {workshopHours.suggestedSlots.map((slot) => {
+                          const active = citaHora === slot;
+                          return (
+                            <button
+                              key={slot}
+                              type="button"
+                              aria-pressed={active}
+                              onClick={() => setCitaHora(slot)}
+                              className={cn(
+                                "h-10 rounded-xl border font-mono text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1",
+                                active
+                                  ? "border-primary bg-primary/12 text-primary"
+                                  : "border-border bg-card text-foreground hover:border-primary/40"
+                              )}
+                            >
+                              <Clock className="w-3 h-3" aria-hidden="true" />
+                              {slot}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-3.5 py-2.5">
+                        <label
+                          htmlFor="custom-cita-hora"
+                          className="text-xs font-semibold text-foreground"
+                        >
+                          O elige la hora exacta que prefieras ({workshopHours.openStr} – {workshopHours.lastAllowedStr} h):
+                        </label>
+                        <input
+                          id="custom-cita-hora"
+                          type="time"
+                          min={workshopHours.openStr}
+                          max={workshopHours.lastAllowedStr}
+                          value={citaHora}
+                          onChange={(e) => setCitaHora(e.target.value)}
+                          className="h-9 rounded-lg border border-input bg-background px-3 font-mono text-xs font-semibold text-foreground outline-none focus:border-primary"
+                        />
+                      </div>
+
+                      {!timeValidation.valid && timeValidation.reason && (
+                        <p className="text-xs font-semibold text-destructive flex items-center gap-1.5">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          {timeValidation.reason}
+                        </p>
+                      )}
                     </div>
                   </>
                 )}

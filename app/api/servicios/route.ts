@@ -16,6 +16,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getServiceSupabase } from "@/lib/supabase";
 import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { validateWorkshopDateTime } from "@/lib/workshop-hours";
 
 export async function POST(request: Request) {
   try {
@@ -69,6 +70,20 @@ export async function POST(request: Request) {
     const tallerValido =
       mockStore.talleres.find((t) => t.id_taller === parsedTallerId) ||
       mockStore.talleres[0];
+
+    if (cita_fecha && cita_hora) {
+      const hoursCheck = validateWorkshopDateTime(
+        tallerValido?.horario,
+        String(cita_hora).trim(),
+        String(cita_fecha).trim()
+      );
+      if (!hoursCheck.valid) {
+        return NextResponse.json(
+          { error: hoursCheck.reason || "Horario fuera de recepción del taller." },
+          { status: 400 }
+        );
+      }
+    }
 
     const parsedAnuncioId = id_anuncio ? parseInt(String(id_anuncio), 10) : NaN;
     const matchedPromo =
@@ -265,7 +280,7 @@ export async function POST(request: Request) {
       }
 
       // 3. Insertar orden en tabla servicios de Supabase (id_tecnico: null obligatoriamente)
-      const { data: insServicio, error: errServicio } = await sb
+      const { data: insServicio } = await sb
         .from("servicios")
         .insert({
           id_cliente: userId,
@@ -282,9 +297,9 @@ export async function POST(request: Request) {
           codigo_cita: codigoCita,
           pin_seguridad: nuevoServicio.pin_seguridad,
           codigo_qr: nuevoServicio.codigo_qr,
-          checklist_recepcion: cleanChecklist as any,
+          checklist_recepcion: cleanChecklist as unknown as never,
           cotizacion_desglose: [],
-          evidencias: cleanEvidencias as any,
+          evidencias: cleanEvidencias as unknown as never,
           es_garantia: isGarantia,
           servicio_origen_id: origenId,
           id_anuncio: matchedPromo ? matchedPromo.id_anuncio : null,

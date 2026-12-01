@@ -29,6 +29,10 @@ import { Badge } from "@/components/ui/badge";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/ToastProvider";
 import { cn } from "@/lib/utils";
+import {
+  parseWorkshopHours,
+  validateWorkshopDateTime,
+} from "@/lib/workshop-hours";
 
 export interface CitaTallerOption {
   id_taller: number;
@@ -117,18 +121,8 @@ const REPAIR_CATALOG = [
   },
 ];
 
-const TIME_SLOTS = [
-  { time: "09:30", booked: false },
-  { time: "10:30", booked: true },
-  { time: "11:30", booked: false },
-  { time: "13:00", booked: false },
-  { time: "15:00", booked: false },
-  { time: "16:30", booked: true },
-  { time: "17:30", booked: false },
-];
-
 function getUpcomingDays() {
-  const days: { iso: string; dayName: string; dayNum: string; month: string; weekend: boolean }[] = [];
+  const days: { iso: string; dayName: string; dayNum: string; month: string; weekday: number }[] = [];
   const base = new Date();
   for (let i = 1; i <= 7; i++) {
     const d = new Date(base.getTime() + i * 86400000);
@@ -138,7 +132,7 @@ function getUpcomingDays() {
       dayName: d.toLocaleDateString("es-MX", { weekday: "short" }).replace(".", ""),
       dayNum: String(d.getDate()).padStart(2, "0"),
       month: d.toLocaleDateString("es-MX", { month: "short" }).replace(".", ""),
-      weekend: wd === 0,
+      weekday: wd,
     });
   }
   return days;
@@ -180,7 +174,7 @@ export default function CitasBookingClient({
   const searchParams = useSearchParams();
   const toast = useToast();
   const days = useMemo(() => getUpcomingDays(), []);
-  const firstAvailableDay = days.find((d) => !d.weekend)?.iso ?? days[0].iso;
+  const firstAvailableDay = days.find((d) => d.weekday !== 0)?.iso ?? days[0].iso;
 
   const [citas, setCitas] = useState<CitaItem[]>(citasIniciales);
   const [modalidad, setModalidad] = useState<"TALLER" | "DOMICILIO" | "ENVIO">("TALLER");
@@ -226,6 +220,16 @@ export default function CitasBookingClient({
   const activeTaller =
     talleres.find((t) => t.id_taller === tallerId) ?? talleres[0];
 
+  const workshopHours = useMemo(
+    () => parseWorkshopHours(activeTaller?.horario),
+    [activeTaller?.horario]
+  );
+
+  const timeValidation = useMemo(
+    () => validateWorkshopDateTime(activeTaller?.horario, selectedTime, selectedDate),
+    [activeTaller?.horario, selectedTime, selectedDate]
+  );
+
   const modalidadesDisponibles = useMemo(() => {
     if (!activeTaller) return MODALIDADES;
     return activeTaller.servicio_domicilio
@@ -246,6 +250,19 @@ export default function CitasBookingClient({
   const estMax = activeIssue.max + activeModalidad.extra;
 
   const handleConfirmBooking = async () => {
+    const check = validateWorkshopDateTime(
+      activeTaller?.horario,
+      selectedTime,
+      selectedDate
+    );
+    if (!check.valid) {
+      toast.error(
+        "Horario fuera de recepción",
+        check.reason || "Selecciona una fecha y hora dentro del rango permitido."
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const cleanModel = modeloTexto.trim();
@@ -461,20 +478,39 @@ export default function CitasBookingClient({
               </select>
             </div>
 
+            {/* Info de horario del taller */}
+            {activeTaller && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/30 px-3 py-2 text-xs">
+                <div className="flex items-center gap-2 text-foreground font-medium">
+                  <Clock className="w-3.5 h-3.5 text-primary shrink-0" />
+                  <span>
+                    Horario del taller:{" "}
+                    <strong className="font-mono">
+                      {activeTaller.horario || `${workshopHours.openStr} - ${workshopHours.closeStr}`}
+                    </strong>
+                  </span>
+                </div>
+                <span className="text-[11px] text-muted-foreground">
+                  Última recepción: <strong className="font-mono text-foreground">{workshopHours.lastAllowedStr}</strong> (60 min antes de cerrar)
+                </span>
+              </div>
+            )}
+
             {/* Tira de días (carrusel táctil ≥60px en móvil, grid-7 en escritorio) */}
             <div className="flex sm:grid sm:grid-cols-7 gap-2 overflow-x-auto pb-1">
               {days.map((d) => {
+                const closed = !workshopHours.openDays.includes(d.weekday);
                 const selected = selectedDate === d.iso;
                 return (
                   <button
                     key={d.iso}
                     type="button"
-                    disabled={d.weekend}
+                    disabled={closed}
                     aria-pressed={selected}
                     onClick={() => setSelectedDate(d.iso)}
                     className={cn(
                       "min-w-[60px] sm:min-w-0 shrink-0 rounded-xl border py-2.5 px-1.5 text-center transition-all",
-                      d.weekend
+                      closed
                         ? "border-border/50 bg-muted/30 text-muted-foreground/40 cursor-not-allowed line-through"
                         : selected
                           ? "border-primary bg-primary text-primary-foreground cursor-pointer shadow-xs"
@@ -491,29 +527,53 @@ export default function CitasBookingClient({
               })}
             </div>
 
-            {/* Horarios */}
-            <div className="flex flex-wrap gap-2">
-              {TIME_SLOTS.map((slot) => {
-                const active = selectedTime === slot.time;
-                return (
-                  <button
-                    key={slot.time}
-                    type="button"
-                    disabled={slot.booked}
-                    onClick={() => setSelectedTime(slot.time)}
-                    className={cn(
-                      "h-9 px-3.5 rounded-lg border font-mono text-xs font-semibold tabular-nums transition-all",
-                      slot.booked
-                        ? "border-border/50 bg-muted/40 text-muted-foreground/45 line-through cursor-not-allowed"
-                        : active
-                          ? "border-primary bg-primary/15 text-primary cursor-pointer"
-                          : "border-border bg-background hover:border-primary/40 text-foreground cursor-pointer"
-                    )}
-                  >
-                    {slot.time}
-                  </button>
-                );
-              })}
+            {/* Horarios sugeridos + hora personalizada */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-2">
+                {workshopHours.suggestedSlots.map((slotTime) => {
+                  const active = selectedTime === slotTime;
+                  return (
+                    <button
+                      key={slotTime}
+                      type="button"
+                      onClick={() => setSelectedTime(slotTime)}
+                      className={cn(
+                        "h-9 px-3.5 rounded-lg border font-mono text-xs font-semibold tabular-nums transition-all cursor-pointer",
+                        active
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-background hover:border-primary/40 text-foreground"
+                      )}
+                    >
+                      {slotTime}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="text-xs font-medium text-muted-foreground">
+                  O elige tu hora exacta ({workshopHours.openStr} – {workshopHours.lastAllowedStr}):
+                </label>
+                <input
+                  type="time"
+                  value={selectedTime}
+                  min={workshopHours.openStr}
+                  max={workshopHours.lastAllowedStr}
+                  onChange={(e) => setSelectedTime(e.target.value)}
+                  className={cn(
+                    "h-9 rounded-lg border bg-background px-3 font-mono text-xs font-semibold text-foreground outline-none",
+                    timeValidation.valid
+                      ? "border-input focus:border-primary"
+                      : "border-destructive text-destructive"
+                  )}
+                />
+              </div>
+
+              {!timeValidation.valid && timeValidation.reason && (
+                <p className="text-xs font-medium text-destructive">
+                  {timeValidation.reason}
+                </p>
+              )}
             </div>
           </div>
         </div>

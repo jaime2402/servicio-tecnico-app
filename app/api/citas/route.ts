@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getNextId, mockStore, type Taller } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { validateWorkshopDateTime } from "@/lib/workshop-hours";
 
 export const dynamic = "force-dynamic";
 
@@ -69,6 +70,22 @@ export async function POST(request: Request) {
     if (!id_taller || !modalidad || !dispositivo || !falla || !fecha || !hora) {
       return NextResponse.json(
         { error: "Faltan datos para agendar la cita" },
+        { status: 400 }
+      );
+    }
+
+    const parsedTallerId = parseInt(String(id_taller), 10);
+    const tallerObjetivo = mockStore.talleres.find(
+      (t) => t.id_taller === parsedTallerId
+    );
+    const hoursCheck = validateWorkshopDateTime(
+      tallerObjetivo?.horario,
+      String(hora).trim(),
+      String(fecha).trim()
+    );
+    if (!hoursCheck.valid) {
+      return NextResponse.json(
+        { error: hoursCheck.reason || "Horario fuera de recepción del taller." },
         { status: 400 }
       );
     }
