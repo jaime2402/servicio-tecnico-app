@@ -206,12 +206,6 @@ export default function CitasBookingClient({
     }
   }
 
-  const talleresDisponibles = useMemo(() => {
-    if (modalidad !== "DOMICILIO") return talleres;
-    const conDomicilio = talleres.filter((t) => t.servicio_domicilio);
-    return conDomicilio.length > 0 ? conDomicilio : talleres;
-  }, [talleres, modalidad]);
-
   const handleSelectModalidad = (nextMod: "TALLER" | "DOMICILIO" | "ENVIO") => {
     setModalidad(nextMod);
     if (nextMod === "DOMICILIO") {
@@ -229,13 +223,24 @@ export default function CitasBookingClient({
     }
   };
 
+  const activeTaller =
+    talleres.find((t) => t.id_taller === tallerId) ?? talleres[0];
+
+  const modalidadesDisponibles = useMemo(() => {
+    if (!activeTaller) return MODALIDADES;
+    return activeTaller.servicio_domicilio
+      ? MODALIDADES
+      : MODALIDADES.filter((m) => m.id !== "DOMICILIO");
+  }, [activeTaller]);
+
+  const effectiveModalidad =
+    activeTaller && !activeTaller.servicio_domicilio && modalidad === "DOMICILIO"
+      ? "TALLER"
+      : modalidad;
+
   const activeCategory = REPAIR_CATALOG[categoryIdx];
   const activeIssue = activeCategory.issues[issueIdx] ?? activeCategory.issues[0];
-  const activeModalidad = MODALIDADES.find((m) => m.id === modalidad)!;
-  const activeTaller =
-    talleresDisponibles.find((t) => t.id_taller === tallerId) ??
-    talleresDisponibles[0] ??
-    talleres[0];
+  const activeModalidad = MODALIDADES.find((m) => m.id === effectiveModalidad)!;
 
   const estMin = activeIssue.min + activeModalidad.extra;
   const estMax = activeIssue.max + activeModalidad.extra;
@@ -249,7 +254,7 @@ export default function CitasBookingClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id_taller: activeTaller?.id_taller ?? tallerId,
-          modalidad,
+          modalidad: effectiveModalidad,
           dispositivo: cleanModel
             ? `${activeCategory.category} · ${cleanModel}`
             : `${activeCategory.category} · Modelo por confirmar`,
@@ -322,10 +327,15 @@ export default function CitasBookingClient({
             <p className="font-mono text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">
               1. Modalidad de atención
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-              {MODALIDADES.map((m) => {
+            <div
+              className={cn(
+                "grid grid-cols-1 gap-2.5",
+                modalidadesDisponibles.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"
+              )}
+            >
+              {modalidadesDisponibles.map((m) => {
                 const Icon = m.icon;
-                const active = modalidad === m.id;
+                const active = effectiveModalidad === m.id;
                 return (
                   <button
                     key={m.id}

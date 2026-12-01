@@ -224,8 +224,17 @@ export default function MapaCentros({ talleres }: { talleres: AdminTallerMapItem
                     </p>
                   </div>
                   <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-400 shrink-0 tabular-nums">
-                    <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                    {(taller.rating_promedio_calculado ?? 4.8).toFixed(1)}
+                    <Star
+                      className={cn(
+                        "w-3 h-3",
+                        (taller.rating_promedio_calculado ?? 0) > 0
+                          ? "fill-amber-400 text-amber-400"
+                          : "text-muted-foreground"
+                      )}
+                    />
+                    {(taller.rating_promedio_calculado ?? 0) > 0
+                      ? taller.rating_promedio_calculado!.toFixed(1)
+                      : "Nuevo"}
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">

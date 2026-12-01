@@ -112,7 +112,7 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
         rfc: t.rfc,
         documentos_validos: t.documentos_validos ?? true,
         id_direccion: t.id_direccion,
-        rating_promedio_calculado: Number(t.rating_promedio_calculado || 5.0),
+        rating_promedio_calculado: Number(t.rating_promedio_calculado ?? 0),
         horario: t.horario || "Lun-Sáb 9:00 - 19:00",
         telefono: t.telefono || "",
         tiempo_espera: t.tiempo_espera || "24 a 48 hrs",

@@ -437,8 +437,18 @@ export default function AdminTalleresClient({
                         {taller.razon_social}
                       </h3>
                       <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/12 px-2 py-0.5 font-mono text-[11px] font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" aria-hidden="true" />
-                        {(taller.rating_promedio_calculado ?? 4.8).toFixed(1)}
+                        <Star
+                          className={cn(
+                            "w-3 h-3",
+                            (taller.rating_promedio_calculado ?? 0) > 0
+                              ? "fill-amber-400 text-amber-400"
+                              : "text-muted-foreground"
+                          )}
+                          aria-hidden="true"
+                        />
+                        {(taller.rating_promedio_calculado ?? 0) > 0
+                          ? taller.rating_promedio_calculado!.toFixed(1)
+                          : "Sin calificaciones"}
                       </span>
                       <Badge
                         variant="outline"

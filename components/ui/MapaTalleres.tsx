@@ -333,8 +333,17 @@ export default function MapaTalleres({
                       </div>
                     </div>
                     <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400 shrink-0 tabular-nums">
-                      <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
-                      {(taller.rating_promedio_calculado ?? 4.8).toFixed(1)}
+                      <Star
+                        className={cn(
+                          "w-3 h-3",
+                          (taller.rating_promedio_calculado ?? 0) > 0
+                            ? "fill-amber-400 text-amber-400"
+                            : "text-muted-foreground"
+                        )}
+                      />
+                      {(taller.rating_promedio_calculado ?? 0) > 0
+                        ? taller.rating_promedio_calculado!.toFixed(1)
+                        : "Nuevo"}
                     </span>
                   </div>
 

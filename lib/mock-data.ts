@@ -1194,6 +1194,7 @@ export function getPublicAnunciosForClientes() {
 export function getFullTalleres() {
   ensureQrTokensOnStore(mockStore);
   const anunciosRaw = mockStore.anuncios || [];
+  const serviciosMap = new Map(mockStore.servicios.map((s) => [s.id_service, s.id_taller]));
 
   return mockStore.talleres
     .map((taller) => {
@@ -1209,8 +1210,24 @@ export function getFullTalleres() {
           }
         : null;
 
+      const resenasTaller = mockStore.resenas.filter(
+        (r) => serviciosMap.get(r.id_servicio) === taller.id_taller
+      );
+      const resenasCount = resenasTaller.length;
+      const ratingReal =
+        resenasCount > 0
+          ? Number(
+              (
+                resenasTaller.reduce((acc, r) => acc + Number(r.estrellas ?? 0), 0) /
+                resenasCount
+              ).toFixed(1)
+            )
+          : 0;
+
       return {
         ...taller,
+        rating_promedio_calculado: ratingReal,
+        resenas_count: resenasCount,
         password_dueno: undefined,
         visibilidad_activa: visibilidadActiva,
         plan_suscripcion: visibilidadActiva ? taller.suscripcion?.plan || "FREE" : "FREE",

@@ -124,7 +124,7 @@ export async function POST(request: Request) {
       rfc,
       documentos_validos: true,
       id_direccion: nuevaDirId,
-      rating_promedio_calculado: 5.0,
+      rating_promedio_calculado: 0,
       horario: "Lun–Sáb 09:00 – 19:00",
       telefono,
       tiempo_espera: "~35 min",

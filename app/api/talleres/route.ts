@@ -101,7 +101,7 @@ export async function POST(req: Request) {
       rfc: cleanRfc || "XAXX010101000",
       documentos_validos: true,
       id_direccion: nuevaDireccion.id_direccion,
-      rating_promedio_calculado: 5.0,
+      rating_promedio_calculado: 0,
       telefono: cleanTel || undefined,
       horario: String(horario || "").trim() || "Lun–Sáb 09:00 – 19:00",
       tiempo_espera: "15 min",
@@ -143,6 +143,7 @@ export async function POST(req: Request) {
           razon_social: nuevoTaller.razon_social,
           rfc: nuevoTaller.rfc,
           documentos_validos: true,
+          rating_promedio_calculado: 0,
           id_direccion: finalDirId,
           telefono: nuevoTaller.telefono,
           horario: nuevoTaller.horario,
@@ -186,22 +187,40 @@ export async function POST(req: Request) {
 export async function GET() {
   try {
     const sb = getServiceSupabase();
-    const { data: dbTalleres, error } = await sb
-      .from("talleres")
-      .select("*, direcciones(*), suscripciones_taller(*)")
-      .eq("abierto", true)
-      .order("rating_promedio_calculado", { ascending: false });
+    const [{ data: dbTalleres, error }, { data: dbResenas }] = await Promise.all([
+      sb
+        .from("talleres")
+        .select("*, direcciones(*), suscripciones_taller(*)")
+        .eq("abierto", true)
+        .order("rating_promedio_calculado", { ascending: false }),
+      sb.from("resenas").select("id_taller, estrellas"),
+    ]);
 
     if (!error && dbTalleres && dbTalleres.length > 0) {
+      const statsByTaller = new Map<number, { sum: number; count: number }>();
+      for (const r of dbResenas || []) {
+        const tid = Number((r as { id_taller?: number }).id_taller);
+        const stars = Number((r as { estrellas?: number }).estrellas || 0);
+        if (!tid || stars <= 0) continue;
+        const curr = statsByTaller.get(tid) || { sum: 0, count: 0 };
+        curr.sum += stars;
+        curr.count += 1;
+        statsByTaller.set(tid, curr);
+      }
+
       const formatted = dbTalleres.map((t: any) => {
         const sub = Array.isArray(t.suscripciones_taller)
           ? t.suscripciones_taller[0]
           : t.suscripciones_taller;
+        const stat = statsByTaller.get(t.id_taller);
+        const realRating = stat && stat.count > 0 ? Number((stat.sum / stat.count).toFixed(1)) : 0;
+        const resenasCount = stat?.count ?? 0;
         return {
           id_taller: t.id_taller,
           razon_social: t.razon_social,
           rfc: t.rfc,
-          rating_promedio_calculado: Number(t.rating_promedio_calculado || 5.0),
+          rating_promedio_calculado: realRating,
+          resenas_count: resenasCount,
           horario: t.horario || "Lun-Sáb 9:00 - 19:00",
           telefono: t.telefono || "",
           tiempo_espera: t.tiempo_espera || "24 a 48 hrs",

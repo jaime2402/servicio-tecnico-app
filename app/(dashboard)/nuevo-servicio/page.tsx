@@ -72,6 +72,7 @@ interface TallerOption {
   horario?: string;
   tiempo_espera?: string;
   rating_promedio_calculado?: number;
+  resenas_count?: number;
   servicio_domicilio?: boolean;
   direcciones?: { calle_numero?: string; coordenadas_gps?: string | null } | null;
 }
@@ -429,24 +430,30 @@ function NuevoServicioContent() {
     };
   }, [searchParams]);
 
-  // Ajustar taller compatible si el usuario cambia a DOMICILIO
-  const talleresDisponibles = useMemo(() => {
-    if (modalidad !== "DOMICILIO") return talleres;
-    const dom = talleres.filter((t) => t.servicio_domicilio !== false);
-    return dom.length > 0 ? dom : talleres;
-  }, [talleres, modalidad]);
+  const selectedTaller =
+    talleres.find((t) => t.id_taller === selectedTallerId) || talleres[0] || null;
+
+  const talleresDisponibles = talleres;
+
+  const modalidadesDisponibles = useMemo(() => {
+    if (talleres.length === 0) return MODALIDADES;
+    const allowsHome = selectedTaller
+      ? selectedTaller.servicio_domicilio !== false
+      : talleres.some((t) => t.servicio_domicilio !== false);
+    return allowsHome ? MODALIDADES : MODALIDADES.filter((m) => m.id !== "DOMICILIO");
+  }, [talleres, selectedTaller]);
 
   useEffect(() => {
     if (
-      talleresDisponibles.length > 0 &&
-      !talleresDisponibles.some((t) => t.id_taller === selectedTallerId)
+      talleres.length > 0 &&
+      selectedTaller &&
+      selectedTaller.servicio_domicilio === false &&
+      modalidad === "DOMICILIO"
     ) {
-      setSelectedTallerId(talleresDisponibles[0].id_taller);
+      setModalidad("TALLER");
+      setScheduleCita(true);
     }
-  }, [talleresDisponibles, selectedTallerId]);
-
-  const selectedTaller =
-    talleres.find((t) => t.id_taller === selectedTallerId) || talleres[0] || null;
+  }, [talleres.length, selectedTaller, modalidad]);
   const selectedPromoObj =
     promosDisponibles.find((p) => p.id_anuncio === selectedAnuncioId) || null;
   const discountPercent = selectedPromoObj
@@ -971,8 +978,13 @@ function NuevoServicioContent() {
                 <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   ¿Cómo quieres entregar o recibir atención?
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {MODALIDADES.map((mod) => {
+                <div
+                  className={cn(
+                    "grid grid-cols-1 gap-2.5",
+                    modalidadesDisponibles.length === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3"
+                  )}
+                >
+                  {modalidadesDisponibles.map((mod) => {
                     const Icon = mod.icon;
                     const active = modalidad === mod.id;
                     return (
@@ -1037,6 +1049,10 @@ function NuevoServicioContent() {
                           aria-pressed={active}
                           onClick={() => {
                             setSelectedTallerId(t.id_taller);
+                            if (t.servicio_domicilio === false && modalidad === "DOMICILIO") {
+                              setModalidad("TALLER");
+                              setScheduleCita(true);
+                            }
                             if (selectedPromoObj && selectedPromoObj.id_taller !== t.id_taller) {
                               setSelectedAnuncioId(null);
                               setPromoApplied(null);
@@ -1054,8 +1070,18 @@ function NuevoServicioContent() {
                               {t.razon_social}
                             </span>
                             <span className="inline-flex items-center gap-0.5 font-mono text-[11px] font-semibold text-amber-600 dark:text-amber-400 shrink-0">
-                              <Star className="w-3 h-3 fill-amber-400 text-amber-400" aria-hidden="true" />
-                              {(t.rating_promedio_calculado ?? 4.8).toFixed(1)}
+                              <Star
+                                className={cn(
+                                  "w-3 h-3",
+                                  (t.rating_promedio_calculado ?? 0) > 0
+                                    ? "fill-amber-400 text-amber-400"
+                                    : "text-muted-foreground"
+                                )}
+                                aria-hidden="true"
+                              />
+                              {(t.rating_promedio_calculado ?? 0) > 0
+                                ? `${t.rating_promedio_calculado!.toFixed(1)}${t.resenas_count ? ` (${t.resenas_count})` : ""}`
+                                : "Sin calificaciones"}
                             </span>
                           </div>
                           <p className="text-[11px] text-muted-foreground truncate">
@@ -1063,7 +1089,7 @@ function NuevoServicioContent() {
                           </p>
                           <div className="flex flex-wrap items-center justify-between gap-1.5 pt-0.5">
                             <p className="font-mono text-[10px] text-primary">
-                              Espera aprox. {t.tiempo_espera || "15 min"} · {t.horario || "Lun–Sáb"}
+                              {t.servicio_domicilio !== false ? "Domicilio y taller" : "Solo en taller"} · Espera {t.tiempo_espera || "15 min"}
                             </p>
                             {ownsSelectedPromo && (
                               <span className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-bold uppercase text-amber-700 dark:text-amber-400">
