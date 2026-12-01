@@ -8,7 +8,7 @@ import {
   type PlanTaller,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
-import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -83,6 +83,7 @@ export async function PATCH(request: Request) {
         console.warn("Aviso actualizando suscripción en Supabase:", err);
       }
 
+      invalidateSyncCache();
       return NextResponse.json({
         success: true,
         suscripcion: taller.suscripcion,
@@ -123,6 +124,7 @@ export async function PATCH(request: Request) {
         console.warn("Aviso cancelando suscripción en Supabase:", err);
       }
 
+      invalidateSyncCache();
       return NextResponse.json({
         success: true,
         suscripcion: taller.suscripcion,
@@ -174,10 +176,20 @@ export async function PATCH(request: Request) {
         },
         { onConflict: "id_taller" }
       );
+      if (misAds.length > 0) {
+        const reactivatedIds = misAds.filter((a) => a.activo).map((a) => a.id_anuncio);
+        if (reactivatedIds.length > 0) {
+          await sb
+            .from("anuncios_taller")
+            .update({ activo: true })
+            .in("id_anuncio", reactivatedIds);
+        }
+      }
     } catch (err) {
       console.warn("Aviso activando suscripción en Supabase:", err);
     }
 
+    invalidateSyncCache();
     return NextResponse.json({
       success: true,
       suscripcion: taller.suscripcion,

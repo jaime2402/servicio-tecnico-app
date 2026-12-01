@@ -5,17 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
-  Calendar,
   CheckCircle2,
   CreditCard,
   Crown,
-  Download,
   Megaphone,
   Receipt,
-  RefreshCw,
   Rocket,
-  ShieldCheck,
-  Sparkles,
   Store,
   TrendingUp,
   Users,
@@ -58,7 +53,7 @@ export default function TallerSuscripcionClient({
   initialPrecioMensual,
   initialRenovacionAuto,
   initialVisibilidad,
-  initialFechaInicio,
+  initialFechaInicio: _initialFechaInicio,
   initialFechaFin,
   usage,
 }: TallerSuscripcionClientProps) {
@@ -69,47 +64,17 @@ export default function TallerSuscripcionClient({
   const [visibilidadActiva, setVisibilidadActiva] = useState(initialVisibilidad);
   const [billingCycle, setBillingCycle] = useState<"MENSUAL" | "ANUAL">(initialPeriodo);
   const [precioMensual, setPrecioMensual] = useState(initialPrecioMensual);
-  const [renovacionAuto, setRenovacionAuto] = useState(initialRenovacionAuto);
-  const [fechaInicio, setFechaInicio] = useState<string | null>(initialFechaInicio);
   const [fechaFin, setFechaFin] = useState<string | null>(initialFechaFin);
   const [updatingPlan, setUpdatingPlan] = useState<string | null>(null);
-  const [togglingRenew, setTogglingRenew] = useState(false);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
 
-  const handleSelectPlan = async (targetPlan: "FREE" | "PRO" | "PARTNER") => {
+  const handleSelectPlan = (targetPlan: "FREE" | "PRO" | "PARTNER") => {
     if (targetPlan === "FREE") {
       if (visibilidadActiva) setConfirmCancelOpen(true);
       return;
     }
     setUpdatingPlan(targetPlan);
-    try {
-      const res = await fetch("/api/taller/suscripcion", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "ACTIVAR_PLAN",
-          plan: targetPlan,
-          periodo: billingCycle,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setPlan(data.suscripcion.plan);
-        setVisibilidadActiva(Boolean(data.visibilidadActiva));
-        setPrecioMensual(Number(data.suscripcion.precio_mensual || 0));
-        setRenovacionAuto(Boolean(data.suscripcion.renovacion_auto));
-        setFechaInicio(data.suscripcion.fecha_inicio || null);
-        setFechaFin(data.suscripcion.fecha_fin || null);
-        toast.success("Plan actualizado", data.message);
-        router.refresh();
-      } else {
-        toast.error("Error al activar plan", data.error || "Intenta nuevamente.");
-      }
-    } catch {
-      toast.error("Error de red", "No se pudo conectar con el servidor.");
-    } finally {
-      setUpdatingPlan(null);
-    }
+    router.push(`/taller/facturacion?plan=${targetPlan}&periodo=${billingCycle}`);
   };
 
   const handleCancelSubscription = async () => {
@@ -125,7 +90,6 @@ export default function TallerSuscripcionClient({
         setPlan("FREE");
         setVisibilidadActiva(false);
         setPrecioMensual(0);
-        setRenovacionAuto(false);
         setFechaFin(null);
         setConfirmCancelOpen(false);
         toast.info("Suscripción cancelada", data.message);
@@ -134,48 +98,6 @@ export default function TallerSuscripcionClient({
     } finally {
       setUpdatingPlan(null);
     }
-  };
-
-  const handleToggleAutoRenew = async () => {
-    if (!visibilidadActiva || togglingRenew) return;
-    setTogglingRenew(true);
-    try {
-      const next = !renovacionAuto;
-      const res = await fetch("/api/taller/suscripcion", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "TOGGLE_RENOVACION",
-          renovacion_auto: next,
-        }),
-      });
-      const data = await res.json();
-      if (res.ok) {
-        setRenovacionAuto(next);
-        toast.info(
-          next ? "Renovación activada" : "Renovación pausada",
-          data.message
-        );
-        router.refresh();
-      }
-    } finally {
-      setTogglingRenew(false);
-    }
-  };
-
-  const handleDownloadStatement = () => {
-    const lines = [
-      "Concepto,Plan,RFC,Periodo,Importe MXN,Estado,Vigencia",
-      `"Suscripción LinkFix Visibilidad - ${tallerNombre}","${plan}","${rfc}","${billingCycle}","${precioMensual.toFixed(2)}","${visibilidadActiva ? "ACTIVA" : "INACTIVA"}","${fechaFin ? new Date(fechaFin).toLocaleDateString("es-MX") : "Sin cargo"}"`,
-    ].join("\n");
-    const blob = new Blob(["\uFEFF" + lines], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `linkfix-estado-suscripcion-${tallerNombre.toLowerCase().replace(/\s+/g, "-")}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("Comprobante descargado", "Archivo CSV listo para tu contabilidad.");
   };
 
   // Medidores de uso estilo 21st.dev Usage Meter
@@ -404,106 +326,27 @@ export default function TallerSuscripcionClient({
         }
       />
 
-      {/* Renovación, Método de Cobro y Comprobantes */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-6 rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
-            <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <CreditCard className="w-4 h-4 text-primary" aria-hidden="true" />
-              Preferencias de facturación
-            </h2>
-            <span className="font-mono text-[10px] text-muted-foreground">RFC: {rfc}</span>
+      {/* Acceso directo al módulo separado de Pagos y Facturación */}
+      <section className="rounded-2xl border border-border bg-card p-5 flex flex-wrap items-center justify-between gap-4 shadow-2xs">
+        <div className="flex items-center gap-3">
+          <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <Receipt className="w-5 h-5" aria-hidden="true" />
           </div>
-
-          <div className="flex items-center justify-between gap-4 rounded-xl border border-border bg-muted/35 p-3.5">
-            <div className="space-y-0.5">
-              <p className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                <RefreshCw className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                Renovación automática
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Evita que tus anuncios se pausen al llegar tu fecha de corte mensual.
-              </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={renovacionAuto}
-              disabled={!visibilidadActiva || togglingRenew}
-              onClick={handleToggleAutoRenew}
-              className={cn(
-                "relative inline-flex h-6 w-11 shrink-0 rounded-full transition-colors cursor-pointer disabled:opacity-40",
-                renovacionAuto ? "bg-primary" : "bg-muted-foreground/35"
-              )}
-            >
-              <span
-                className={cn(
-                  "inline-block size-5 transform rounded-full bg-white shadow-sm transition-transform mt-0.5",
-                  renovacionAuto ? "translate-x-5.5" : "translate-x-0.5"
-                )}
-              />
-            </button>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground pt-1">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
-              Comprobante fiscal CFDI disponible cada ciclo
-            </span>
-            <span className="font-mono font-semibold text-foreground">
-              Visa •••• 4821
-            </span>
+          <div>
+            <p className="text-sm font-bold text-foreground">
+              Pagos y Facturación (RFC: {rfc})
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Consulta tus recibos, activa renovación automática o realiza el pago de tu suscripción en el módulo dedicado.
+            </p>
           </div>
         </div>
-
-        <div className="lg:col-span-6 rounded-2xl border border-border bg-card p-5 space-y-4 shadow-2xs">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
-            <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-              <Receipt className="w-4 h-4 text-primary" aria-hidden="true" />
-              Último comprobante de suscripción
-            </h2>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              onClick={handleDownloadStatement}
-              className="h-8 rounded-lg text-xs font-semibold cursor-pointer"
-            >
-              <Download className="w-3.5 h-3.5 mr-1 text-primary" aria-hidden="true" />
-              Descargar CSV
-            </Button>
-          </div>
-
-          {visibilidadActiva ? (
-            <div className="rounded-xl border border-border bg-muted/35 p-4 flex items-center justify-between gap-3 text-xs">
-              <div className="space-y-1">
-                <p className="font-bold text-foreground flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                  LinkFix Plan {plan} ({billingCycle})
-                </p>
-                <p className="text-muted-foreground flex items-center gap-1.5 font-mono text-[11px]">
-                  <Calendar className="w-3 h-3" aria-hidden="true" />
-                  Inicio:{" "}
-                  {fechaInicio
-                    ? new Date(fechaInicio).toLocaleDateString("es-MX")
-                    : "Vigente"}
-                </p>
-              </div>
-              <div className="text-right font-mono tabular-nums">
-                <span className="block text-sm font-bold text-foreground">
-                  ${precioMensual.toLocaleString("es-MX")} MXN
-                </span>
-                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  PAGADO
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="rounded-xl border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-              Actualmente estás en el Plan Básico ($0 MXN). Al activar Pro o Partner aquí aparecerán tus recibos.
-            </div>
-          )}
-        </div>
+        <Button asChild variant="outline" className="h-10 rounded-xl text-xs font-semibold">
+          <Link href="/taller/facturacion">
+            <CreditCard className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
+            Ir a Pagos y Facturación
+          </Link>
+        </Button>
       </section>
 
       <ConfirmDialog

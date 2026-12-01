@@ -155,6 +155,11 @@ function getNavGroups(
             icon: Crown,
             badge: tallerPlanLabel || undefined,
           },
+          {
+            href: "/taller/facturacion",
+            label: "Pagos y Facturación",
+            icon: Receipt,
+          },
         ],
       },
       {

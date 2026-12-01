@@ -190,9 +190,17 @@ export function CommandPaletteModal({
                 id: "tal-sub",
                 group: "Crecimiento y Visibilidad",
                 label: "Suscripción y Plan (Pro / Partner)",
-                keywords: "suscripcion plan pagar pro partner factura renovacion",
+                keywords: "suscripcion plan pro partner",
                 icon: Receipt,
                 action: () => navigate("/taller/suscripcion"),
+              },
+              {
+                id: "tal-fac",
+                group: "Crecimiento y Visibilidad",
+                label: "Pagos y Facturación del Taller",
+                keywords: "pagos facturacion recibo cfdi tarjeta renovacion",
+                icon: Receipt,
+                action: () => navigate("/taller/facturacion"),
               },
               {
                 id: "tal-agenda",
