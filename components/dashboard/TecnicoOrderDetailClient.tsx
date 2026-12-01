@@ -30,6 +30,7 @@ import {
   Printer,
   QrCode,
   Receipt,
+  RefreshCw,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
@@ -65,6 +66,25 @@ interface QuoteLineDraft {
   concepto: string;
   tipo: "REFACCION" | "MANO_OBRA";
   costo: string;
+}
+
+interface RefaccionInventarioItem {
+  id_refaccion: number;
+  sku: string;
+  nombre: string;
+  categoria: string;
+  compatibilidad: string;
+  stock: number;
+  precio_sugerido: number;
+  ubicacion_estante: string;
+}
+
+interface SolicitudRefaccionResumen {
+  id_solicitud_ref: number;
+  nombre_pieza: string;
+  cantidad: number;
+  id_servicio: number | null;
+  estado: "PENDIENTE" | "EN_CAMINO" | "RECIBIDA";
 }
 
 const QUOTE_PRESETS: {
@@ -242,6 +262,16 @@ export default function TecnicoOrderDetailClient({
   );
   const [quotePhotos, setQuotePhotos] = useState<UploadedPhotoItem[]>([]);
 
+  // Inventario del taller conectado al cotizador
+  const [tallerRefacciones, setTallerRefacciones] = useState<RefaccionInventarioItem[]>([]);
+  const [tallerSolicitudes, setTallerSolicitudes] = useState<SolicitudRefaccionResumen[]>([]);
+  const [selectedRefId, setSelectedRefId] = useState<string>("");
+  const [loadingInventario, setLoadingInventario] = useState(false);
+  const [requestPartOpen, setRequestPartOpen] = useState(false);
+  const [requestPartName, setRequestPartName] = useState("");
+  const [requestPartQty, setRequestPartQty] = useState("1");
+  const [requestingPart, setRequestingPart] = useState(false);
+
   // Evidencia uploader (tab Resumen)
   const [uploadStage, setUploadStage] = useState<"DIAGNOSTICO" | "DESPUES">("DIAGNOSTICO");
   const [pendingEvidencias, setPendingEvidencias] = useState<UploadedPhotoItem[]>([]);
@@ -261,6 +291,117 @@ export default function TecnicoOrderDetailClient({
   const [rescheduleTime, setRescheduleTime] = useState(initialOrder.citaHora || "10:00");
 
   const prevStatusRef = useRef(initialOrder.estadoActual);
+
+  const loadTallerInventario = useCallback(async () => {
+    setLoadingInventario(true);
+    try {
+      const res = await fetch("/api/tecnico/refacciones", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (Array.isArray(data.refacciones)) {
+        setTallerRefacciones(data.refacciones);
+      }
+      if (Array.isArray(data.solicitudes)) {
+        setTallerSolicitudes(data.solicitudes);
+      }
+    } catch {
+      // silencioso
+    } finally {
+      setLoadingInventario(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadTallerInventario();
+  }, [loadTallerInventario]);
+
+  const handleAddRefaccionToQuote = () => {
+    const idNum = parseInt(selectedRefId, 10);
+    const ref = tallerRefacciones.find((r) => r.id_refaccion === idNum);
+    if (!ref) return;
+    if (ref.stock <= 0) {
+      setRequestPartOpen(true);
+      setRequestPartName(ref.nombre);
+      toast.error(
+        "Sin stock en almacén",
+        `${ref.nombre} está agotada. Puedes solicitarla al taller aquí mismo.`
+      );
+      return;
+    }
+
+    const conceptoLabel = `${ref.nombre} (${ref.sku})`;
+    const costoStr = String(Number(ref.precio_sugerido || 0));
+
+    setQuoteLines((prev) => {
+      const emptyDefaultIdx = prev.findIndex(
+        (l) => l.tipo === "REFACCION" && !l.concepto.trim() && !l.costo.trim()
+      );
+      if (emptyDefaultIdx !== -1) {
+        return prev.map((l, idx) =>
+          idx === emptyDefaultIdx
+            ? { ...l, concepto: conceptoLabel, costo: costoStr }
+            : l
+        );
+      }
+      return [
+        ...prev,
+        {
+          id: `ref-${ref.id_refaccion}-${Date.now()}`,
+          concepto: conceptoLabel,
+          tipo: "REFACCION",
+          costo: costoStr,
+        },
+      ];
+    });
+    setSelectedRefId("");
+    toast.success(
+      "Pieza agregada a la cotización",
+      `${ref.nombre} ($${Number(ref.precio_sugerido).toLocaleString("es-MX")} MXN) sumada al total.`
+    );
+  };
+
+  const handleRequestMissingPart = async () => {
+    const cleanName = requestPartName.trim();
+    if (cleanName.length < 3 || requestingPart) {
+      toast.error("Nombre requerido", "Escribe el nombre o modelo de la refacción (mín. 3 caracteres).");
+      return;
+    }
+    setRequestingPart(true);
+    try {
+      const matchedRef = tallerRefacciones.find(
+        (r) => r.nombre.toLowerCase() === cleanName.toLowerCase()
+      );
+      const res = await fetch("/api/tecnico/refacciones", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "SOLICITAR_REPOSICION",
+          id_refaccion: matchedRef?.id_refaccion ?? null,
+          nombre_pieza: cleanName,
+          cantidad: Math.max(1, parseInt(requestPartQty, 10) || 1),
+          id_servicio: order.id_service,
+          nota: `Solicitada desde cotización de Orden #${order.id_service} (${order.marca} ${order.modelo}).`,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast.error("No se pudo enviar", data.error || "Intenta de nuevo.");
+        return;
+      }
+      toast.success(
+        "Solicitud enviada al taller",
+        data.message || "Cuando el taller la compre y registre, aparecerá disponible aquí."
+      );
+      setRequestPartName("");
+      setRequestPartQty("1");
+      setRequestPartOpen(false);
+      await loadTallerInventario();
+    } catch {
+      toast.error("Error de conexión", "No se pudo enviar la solicitud al taller.");
+    } finally {
+      setRequestingPart(false);
+    }
+  };
 
   const pollOrder = useCallback(async () => {
     try {
@@ -1275,6 +1416,154 @@ export default function TecnicoOrderDetailClient({
                       placeholder="Describe las pruebas realizadas, la falla raíz y los componentes a sustituir..."
                       className="w-full rounded-xl border border-input bg-background p-3 text-sm text-foreground outline-none focus:border-primary resize-none"
                     />
+                  </div>
+
+                  {/* Selector de refacciones del inventario del taller */}
+                  <div className="rounded-xl border border-primary/25 bg-primary/[0.04] p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Package className="w-4 h-4 text-primary" aria-hidden="true" />
+                        <div>
+                          <p className="text-xs font-bold text-foreground">
+                            Seleccionar pieza del inventario del taller
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            Al elegir una refacción disponible, su costo se suma automáticamente al presupuesto.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={loadTallerInventario}
+                          disabled={loadingInventario}
+                          className="h-8 px-2.5 rounded-lg text-[11px] font-semibold"
+                        >
+                          <RefreshCw
+                            className={cn("w-3.5 h-3.5 mr-1", loadingInventario && "animate-spin")}
+                            aria-hidden="true"
+                          />
+                          Actualizar
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setRequestPartOpen((v) => !v)}
+                          className="h-8 px-2.5 rounded-lg text-[11px] font-semibold border-amber-500/40 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                          {requestPartOpen ? "Cerrar solicitud" : "No está / Solicitar al taller"}
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <select
+                        aria-label="Seleccionar refacción del inventario"
+                        value={selectedRefId}
+                        onChange={(e) => setSelectedRefId(e.target.value)}
+                        className="flex-1 h-10 rounded-xl border border-input bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                      >
+                        <option value="">
+                          {tallerRefacciones.length === 0
+                            ? "Sin refacciones registradas en tu taller aún"
+                            : "Elige una refacción disponible del taller..."}
+                        </option>
+                        {tallerRefacciones.map((ref) => (
+                          <option key={ref.id_refaccion} value={String(ref.id_refaccion)}>
+                            {ref.nombre} ({ref.sku}) ·{" "}
+                            {ref.stock > 0
+                              ? `Disponible: ${ref.stock} u.`
+                              : "Agotada (0 u.)"}{" "}
+                            · ${Number(ref.precio_sugerido || 0).toLocaleString("es-MX")} MXN
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        type="button"
+                        onClick={handleAddRefaccionToQuote}
+                        disabled={!selectedRefId}
+                        className="h-10 rounded-xl px-4 text-xs font-semibold shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5 mr-1" aria-hidden="true" />
+                        Agregar pieza
+                      </Button>
+                    </div>
+
+                    {requestPartOpen && (
+                      <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 space-y-2.5">
+                        <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">
+                          Solicitar pieza faltante al dueño del taller (llegará directo a su Inventario)
+                        </p>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <input
+                            type="text"
+                            aria-label="Nombre de la pieza solicitada"
+                            placeholder="Ej. Pantalla OLED Samsung S24 Ultra Original"
+                            value={requestPartName}
+                            onChange={(e) => setRequestPartName(e.target.value)}
+                            className="flex-1 h-9 rounded-lg border border-input bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            max="50"
+                            aria-label="Cantidad solicitada"
+                            value={requestPartQty}
+                            onChange={(e) => setRequestPartQty(e.target.value)}
+                            className="w-20 h-9 rounded-lg border border-input bg-background px-2.5 text-xs font-mono text-foreground outline-none focus:border-primary"
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={handleRequestMissingPart}
+                            disabled={requestingPart}
+                            className="h-9 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold px-3"
+                          >
+                            {requestingPart ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                            ) : (
+                              "Enviar petición"
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+
+                    {tallerSolicitudes.filter((s) => s.id_servicio === order.id_service).length > 0 && (
+                      <div className="pt-1 space-y-1">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                          Solicitudes de piezas para esta orden
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {tallerSolicitudes
+                            .filter((s) => s.id_servicio === order.id_service)
+                            .map((s) => (
+                              <span
+                                key={s.id_solicitud_ref}
+                                className={cn(
+                                  "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold",
+                                  s.estado === "RECIBIDA"
+                                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                    : s.estado === "EN_CAMINO"
+                                      ? "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300"
+                                      : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                                )}
+                              >
+                                {s.cantidad}× {s.nombre_pieza} ·{" "}
+                                {s.estado === "RECIBIDA"
+                                  ? "Disponible en almacén"
+                                  : s.estado === "EN_CAMINO"
+                                    ? "Comprada / En camino"
+                                    : "Pendiente en taller"}
+                              </span>
+                            ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Partidas desglosadas */}

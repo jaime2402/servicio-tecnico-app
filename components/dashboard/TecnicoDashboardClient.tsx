@@ -243,7 +243,20 @@ export default function TecnicoDashboardClient({
     setColaTaller(initialColaTaller);
   }
 
-  // Cargar cronómetros de banco desde localStorage
+  const [tallerRefacciones, setTallerRefacciones] = useState<
+    Array<{ id_refaccion: number; sku: string; nombre: string; stock: number; precio_sugerido: number }>
+  >([]);
+
+  useEffect(() => {
+    fetch("/api/tecnico/refacciones", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.refacciones)) {
+          setTallerRefacciones(data.refacciones);
+        }
+      })
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(BENCH_TIMERS_KEY);
@@ -1251,6 +1264,59 @@ export default function TecnicoDashboardClient({
                             className="w-full p-3 rounded-xl border border-input bg-background text-sm text-foreground outline-none focus:border-primary min-h-[76px] resize-none"
                           />
                         </div>
+
+                        {tallerRefacciones.length > 0 && (
+                          <div className="space-y-1.5">
+                            <label
+                              htmlFor={`inv-${servicio.id_service}`}
+                              className="text-xs font-semibold text-muted-foreground"
+                            >
+                              Pieza del inventario del taller (suma automática a Refacciones)
+                            </label>
+                            <select
+                              id={`inv-${servicio.id_service}`}
+                              defaultValue=""
+                              onChange={(e) => {
+                                const ref = tallerRefacciones.find(
+                                  (r) => String(r.id_refaccion) === e.target.value
+                                );
+                                if (!ref) return;
+                                const refInput = document.getElementById(
+                                  `ref-${servicio.id_service}`
+                                ) as HTMLInputElement | null;
+                                if (refInput) {
+                                  const prevVal = parseFloat(refInput.value) || 0;
+                                  refInput.value = String(
+                                    Number((prevVal + Number(ref.precio_sugerido || 0)).toFixed(2))
+                                  );
+                                }
+                                const diagInput = document.getElementById(
+                                  `diag-${servicio.id_service}`
+                                ) as HTMLTextAreaElement | null;
+                                if (diagInput && !diagInput.value.includes(ref.nombre)) {
+                                  diagInput.value = diagInput.value.trim()
+                                    ? `${diagInput.value.trim()} · Pieza: ${ref.nombre} (${ref.sku})`
+                                    : `Reemplazo con ${ref.nombre} (${ref.sku})`;
+                                }
+                                toast.success(
+                                  "Pieza sumada",
+                                  `${ref.nombre} (+$${Number(ref.precio_sugerido).toLocaleString("es-MX")} MXN)`
+                                );
+                              }}
+                              className="w-full h-10 px-3 rounded-xl border border-input bg-background text-xs text-foreground outline-none focus:border-primary"
+                            >
+                              <option value="">Elegir refacción disponible...</option>
+                              {tallerRefacciones
+                                .filter((r) => r.stock > 0)
+                                .map((r) => (
+                                  <option key={r.id_refaccion} value={String(r.id_refaccion)}>
+                                    {r.nombre} ({r.sku}) · Disp: {r.stock} u. · $
+                                    {Number(r.precio_sugerido || 0).toLocaleString("es-MX")} MXN
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                        )}
 
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                           <div className="space-y-1.5">

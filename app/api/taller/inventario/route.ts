@@ -11,7 +11,7 @@ import {
   type RefaccionTaller,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
-import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +44,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    await syncStoreWithSupabase();
     getFullTalleres();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
@@ -129,6 +130,7 @@ export async function POST(request: Request) {
       console.warn("Aviso guardando refacción en Supabase:", err);
     }
 
+    invalidateSyncCache();
     return NextResponse.json(
       {
         success: true,
@@ -145,6 +147,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    await syncStoreWithSupabase();
     getFullTalleres();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
@@ -235,9 +238,15 @@ export async function PATCH(request: Request) {
     if (body.action === "RESOLVER_SOLICITUD") {
       const idSol = parseInt(String(body.id_solicitud_ref || ""), 10);
       const nuevoEstado = String(body.estado || "").toUpperCase();
-      const sol = (mockStore.solicitudes_refacciones || []).find(
+      let sol = (mockStore.solicitudes_refacciones || []).find(
         (s) => s.id_solicitud_ref === idSol && s.id_taller === tallerId
       );
+      if (!sol) {
+        await syncStoreWithSupabase(true);
+        sol = (mockStore.solicitudes_refacciones || []).find(
+          (s) => s.id_solicitud_ref === idSol && s.id_taller === tallerId
+        );
+      }
       if (!sol) {
         return NextResponse.json({ error: "Solicitud no encontrada." }, { status: 404 });
       }
@@ -247,6 +256,7 @@ export async function PATCH(request: Request) {
       const prevEstado = sol.estado;
       sol.estado = nuevoEstado;
 
+      let nuevaRefCreada: RefaccionTaller | null = null;
       if (nuevoEstado === "RECIBIDA" && prevEstado !== "RECIBIDA") {
         if (sol.id_refaccion) {
           const ref = (mockStore.refacciones_taller || []).find(
@@ -256,7 +266,12 @@ export async function PATCH(request: Request) {
         } else {
           // Si era una pieza especial fuera de catálogo, crearla automáticamente en almacén
           const nextId = getNextId(mockStore.refacciones_taller || [], (r) => r.id_refaccion);
-          mockStore.refacciones_taller!.push({
+          const costoUnit = Math.max(0, Number(body.costo_unitario) || 450);
+          const precioSug = Math.max(
+            costoUnit,
+            Number(body.precio_sugerido) || Math.round(costoUnit * 1.65)
+          );
+          nuevaRefCreada = {
             id_refaccion: nextId,
             id_taller: tallerId,
             sku: `LFX-ESP-${String(nextId).padStart(3, "0")}`,
@@ -265,10 +280,11 @@ export async function PATCH(request: Request) {
             compatibilidad: sol.id_servicio ? `Orden #${sol.id_servicio}` : "Pedido especial",
             stock: sol.cantidad,
             stock_minimo: 1,
-            costo_unitario: 450,
-            precio_sugerido: 850,
+            costo_unitario: Number(costoUnit.toFixed(2)),
+            precio_sugerido: Number(precioSug.toFixed(2)),
             ubicacion_estante: "Recepción Pedidos",
-          });
+          };
+          mockStore.refacciones_taller!.push(nuevaRefCreada);
         }
       }
 
@@ -290,17 +306,43 @@ export async function PATCH(request: Request) {
                 .update({ stock: ref.stock })
                 .eq("id_refaccion", sol.id_refaccion);
             }
+          } else if (nuevaRefCreada) {
+            const { data: dbRef } = await sb
+              .from("refacciones_taller")
+              .insert({
+                id_taller: tallerId,
+                sku: nuevaRefCreada.sku,
+                nombre: nuevaRefCreada.nombre,
+                categoria: nuevaRefCreada.categoria as any,
+                compatibilidad: nuevaRefCreada.compatibilidad,
+                stock: nuevaRefCreada.stock,
+                stock_minimo: nuevaRefCreada.stock_minimo,
+                costo_unitario: nuevaRefCreada.costo_unitario,
+                precio_sugerido: nuevaRefCreada.precio_sugerido,
+                ubicacion_estante: nuevaRefCreada.ubicacion_estante,
+              })
+              .select("id_refaccion")
+              .maybeSingle();
+            if (dbRef?.id_refaccion) {
+              nuevaRefCreada.id_refaccion = dbRef.id_refaccion;
+              sol.id_refaccion = dbRef.id_refaccion;
+              await sb
+                .from("solicitudes_refacciones")
+                .update({ id_refaccion: dbRef.id_refaccion })
+                .eq("id_solicitud_ref", idSol);
+            }
           }
         }
       } catch (err) {
         console.warn("Aviso resolviendo solicitud de refacción en Supabase:", err);
       }
 
+      invalidateSyncCache();
       return NextResponse.json({
         success: true,
         message:
           nuevoEstado === "RECIBIDA"
-            ? `Ingreso registrado (+${sol.cantidad}× ${sol.nombre_pieza} en stock del banco técnico).`
+            ? `Ingreso registrado (+${sol.cantidad}× ${sol.nombre_pieza} disponible en el catálogo técnico).`
             : `Compra de ${sol.nombre_pieza} marcada en camino.`,
       });
     }
@@ -313,6 +355,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  await syncStoreWithSupabase();
   getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
@@ -342,5 +385,6 @@ export async function DELETE(request: Request) {
     console.warn("Aviso eliminando refacción en Supabase:", err);
   }
 
+  invalidateSyncCache();
   return NextResponse.json({ success: true });
 }

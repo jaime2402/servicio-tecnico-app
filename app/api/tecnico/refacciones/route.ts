@@ -10,7 +10,7 @@ import {
   mockStore,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
-import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +61,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    await syncStoreWithSupabase();
     getFullTalleres();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
@@ -84,9 +85,15 @@ export async function POST(request: Request) {
       const idServicio = parseInt(String(body.id_servicio || ""), 10);
       const cantidad = Math.max(1, Math.min(10, parseInt(String(body.cantidad || "1"), 10) || 1));
 
-      const ref = (mockStore.refacciones_taller || []).find(
+      let ref = (mockStore.refacciones_taller || []).find(
         (r) => r.id_refaccion === idRef && r.id_taller === tecnico.id_taller
       );
+      if (!ref) {
+        await syncStoreWithSupabase(true);
+        ref = (mockStore.refacciones_taller || []).find(
+          (r) => r.id_refaccion === idRef && r.id_taller === tecnico.id_taller
+        );
+      }
       if (!ref) {
         return NextResponse.json({ error: "Refacción no encontrada en tu sucursal." }, { status: 404 });
       }
@@ -97,9 +104,15 @@ export async function POST(request: Request) {
         );
       }
 
-      const srv = mockStore.servicios.find(
+      let srv = mockStore.servicios.find(
         (s) => s.id_service === idServicio && s.id_tecnico === techId
       );
+      if (!srv) {
+        await syncStoreWithSupabase(true);
+        srv = mockStore.servicios.find(
+          (s) => s.id_service === idServicio && s.id_tecnico === techId
+        );
+      }
       if (!srv) {
         return NextResponse.json(
           { error: "Selecciona una orden activa asignada a ti." },
@@ -144,6 +157,7 @@ export async function POST(request: Request) {
         console.warn("Aviso actualizando stock en Supabase:", dbErr);
       }
 
+      invalidateSyncCache();
       return NextResponse.json({
         success: true,
         stockRestante: ref.stock,
@@ -217,6 +231,7 @@ export async function POST(request: Request) {
         console.warn("Aviso guardando solicitud de refacción en Supabase:", dbErr);
       }
 
+      invalidateSyncCache();
       return NextResponse.json(
         {
           success: true,
