@@ -1,4 +1,5 @@
 import { getFullTecnicos, mockStore } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
@@ -29,6 +30,8 @@ export default async function TecnicoPerfilPage({
     tabRaw === "SEGURIDAD"
       ? (tabRaw as "TALLER" | "APARIENCIA" | "DATOS" | "SEGURIDAD")
       : "RATING";
+
+  await syncStoreWithSupabase();
 
   const tecnico = getFullTecnicos().find(
     (t) => t.id_tecnico === parseInt(user.id!, 10)

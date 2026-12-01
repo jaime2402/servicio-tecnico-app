@@ -531,14 +531,79 @@ export async function PATCH(
       if (!estrellas || estrellas < 1 || estrellas > 5 || !comentario) {
         return NextResponse.json({ error: "Datos de reseña inválidos" }, { status: 400 });
       }
-      mockStore.resenas.push({
+
+      const existingReview = mockStore.resenas.find((r) => r.id_servicio === idServicio);
+      if (existingReview) {
+        return NextResponse.json(
+          { error: "Ya calificaste este servicio." },
+          { status: 409 }
+        );
+      }
+
+      const nuevaResena = {
         id_rese_a: getNextId(mockStore.resenas, (r) => r.id_rese_a),
         id_servicio: idServicio,
         estrellas,
         comentario,
         fecha_publicacion: new Date(),
-      });
-      return NextResponse.json(serializeOrderLivePayload(idServicio));
+      };
+      mockStore.resenas.push(nuevaResena);
+
+      // Recalcular promedio del taller en memoria
+      if (servicioRaw.id_taller) {
+        const tallerReviews = mockStore.resenas.filter((r) => {
+          const srv = mockStore.servicios.find((s) => s.id_service === r.id_servicio);
+          return srv?.id_taller === servicioRaw.id_taller;
+        });
+        if (tallerReviews.length > 0) {
+          const avg = Number(
+            (
+              tallerReviews.reduce((acc, r) => acc + Number(r.estrellas || 0), 0) /
+              tallerReviews.length
+            ).toFixed(2)
+          );
+          const taller = mockStore.talleres.find((t) => t.id_taller === servicioRaw.id_taller);
+          if (taller) taller.rating_promedio_calculado = avg;
+        }
+      }
+
+      // Persistir reseña y promedio del taller en Supabase
+      try {
+        const sb = getServiceSupabase();
+        const { data: dbRes } = await sb
+          .from("resenas")
+          .insert({
+            id_servicio: idServicio,
+            id_usuario: servicioRaw.id_cliente,
+            id_taller: servicioRaw.id_taller,
+            id_tecnico: servicioRaw.id_tecnico,
+            estrellas,
+            comentario,
+            fecha_publicacion: nuevaResena.fecha_publicacion.toISOString(),
+          })
+          .select("id_resena")
+          .maybeSingle();
+
+        if (dbRes?.id_resena) {
+          nuevaResena.id_rese_a = dbRes.id_resena;
+        }
+
+        if (servicioRaw.id_taller) {
+          const taller = mockStore.talleres.find((t) => t.id_taller === servicioRaw.id_taller);
+          if (taller) {
+            await sb
+              .from("talleres")
+              .update({ rating_promedio_calculado: taller.rating_promedio_calculado })
+              .eq("id_taller", servicioRaw.id_taller);
+          }
+        }
+      } catch (err) {
+        console.warn("Aviso guardando reseña en Supabase:", err);
+      }
+
+      invalidateSyncCache();
+      const payload = serializeOrderLivePayload(idServicio);
+      return NextResponse.json(payload ? sanitizeForRole(payload, role) : null);
     }
 
     if (body.action === "PAGAR") {

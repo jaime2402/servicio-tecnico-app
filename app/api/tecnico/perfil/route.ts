@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getFullTecnicos, mockStore } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +53,7 @@ function buildTecnicoProfilePayload(techId: number) {
 }
 
 export async function GET() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id || user.role !== "TECNICO") {
@@ -67,6 +70,7 @@ export async function GET() {
 
 export async function PATCH(request: Request) {
   try {
+    await syncStoreWithSupabase();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
     if (!user?.id || user.role !== "TECNICO") {
@@ -168,6 +172,20 @@ export async function PATCH(request: Request) {
       resena.respuesta_tecnico = respuesta.slice(0, 400);
       resena.fecha_respuesta = new Date();
 
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("resenas")
+          .update({
+            respuesta_tecnico: resena.respuesta_tecnico,
+            fecha_respuesta: resena.fecha_respuesta.toISOString(),
+          })
+          .eq("id_resena", idResena);
+      } catch (err) {
+        console.warn("Aviso guardando respuesta de reseña en Supabase:", err);
+      }
+
+      invalidateSyncCache();
       return NextResponse.json({
         success: true,
         perfil: buildTecnicoProfilePayload(techId),
