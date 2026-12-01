@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useSyncExternalStore } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import { MapContainer, TileLayer, Marker, Popup, Tooltip, useMap } from "react-leaflet";
 import { useTheme } from "next-themes";
 import "leaflet/dist/leaflet.css";
@@ -67,6 +67,7 @@ function FlyAdmin({
   resetTick: number;
 }) {
   const map = useMap();
+  const lastTargetKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     const container = map.getContainer();
@@ -82,12 +83,25 @@ function FlyAdmin({
     };
   }, [map]);
 
-  useEffect(() => {
-    if (target) map.flyTo(target, 15, { duration: 0.7 });
-  }, [target, map]);
+  const targetLat = target?.[0] ?? null;
+  const targetLng = target?.[1] ?? null;
 
   useEffect(() => {
-    if (resetTick > 0) map.flyTo(DEFAULT_CENTER, 13, { duration: 0.7 });
+    if (targetLat === null || targetLng === null) {
+      lastTargetKeyRef.current = null;
+      return;
+    }
+    const key = `${targetLat.toFixed(6)},${targetLng.toFixed(6)}`;
+    if (key === lastTargetKeyRef.current) return;
+    lastTargetKeyRef.current = key;
+    map.flyTo([targetLat, targetLng], 15, { duration: 0.65 });
+  }, [targetLat, targetLng, map]);
+
+  useEffect(() => {
+    if (resetTick > 0) {
+      lastTargetKeyRef.current = null;
+      map.flyTo(DEFAULT_CENTER, 13, { duration: 0.7 });
+    }
   }, [resetTick, map]);
 
   return null;
