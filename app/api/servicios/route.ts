@@ -15,9 +15,11 @@ import {
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getServiceSupabase } from "@/lib/supabase";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export async function POST(request: Request) {
   try {
+    await syncStoreWithSupabase();
     const session = await getServerSession(authOptions);
     const sessionUser = session?.user as { id?: string; role?: string } | undefined;
 
@@ -57,6 +59,7 @@ export async function POST(request: Request) {
       checklist_recepcion,
       es_garantia,
       id_servicio_origen,
+      id_anuncio,
     } = body;
 
     const modalidadClean: "TALLER" | "DOMICILIO" | "ENVIO" =
@@ -66,6 +69,26 @@ export async function POST(request: Request) {
     const tallerValido =
       mockStore.talleres.find((t) => t.id_taller === parsedTallerId) ||
       mockStore.talleres[0];
+
+    const parsedAnuncioId = id_anuncio ? parseInt(String(id_anuncio), 10) : NaN;
+    const matchedPromo =
+      !Boolean(es_garantia) && !isNaN(parsedAnuncioId)
+        ? (mockStore.anuncios || []).find(
+            (a) =>
+              a.id_anuncio === parsedAnuncioId &&
+              a.id_taller === tallerValido?.id_taller &&
+              a.activo
+          ) || null
+        : null;
+    const promoMatch = matchedPromo
+      ? `${matchedPromo.etiqueta_promo} ${matchedPromo.titulo}`.match(/(\d{1,2})\s*%/)
+      : null;
+    const promoDescuentoPct = promoMatch
+      ? Math.min(90, Math.max(0, parseInt(promoMatch[1], 10)))
+      : 0;
+    const promoTitulo = matchedPromo
+      ? `${matchedPromo.etiqueta_promo} · ${matchedPromo.titulo}`.slice(0, 150)
+      : null;
 
     const direccionFallback =
       modalidadClean === "TALLER"
@@ -180,6 +203,9 @@ export async function POST(request: Request) {
       checklist_recepcion: cleanChecklist,
       es_garantia: isGarantia,
       id_servicio_origen: origenId && !isNaN(origenId) ? origenId : null,
+      id_anuncio: matchedPromo ? matchedPromo.id_anuncio : null,
+      promo_titulo: promoTitulo,
+      promo_descuento_pct: promoDescuentoPct,
     };
 
     const detalleInicial = isGarantia
@@ -261,6 +287,9 @@ export async function POST(request: Request) {
           evidencias: cleanEvidencias as any,
           es_garantia: isGarantia,
           servicio_origen_id: origenId,
+          id_anuncio: matchedPromo ? matchedPromo.id_anuncio : null,
+          promo_titulo: promoTitulo,
+          promo_descuento_pct: promoDescuentoPct,
         })
         .select()
         .single();
@@ -323,6 +352,7 @@ export async function POST(request: Request) {
       detalle: detalleInicial,
     });
 
+    invalidateSyncCache();
     return NextResponse.json(nuevoServicio, { status: 201 });
   } catch (error) {
     console.error("Error al guardar servicio:", error);

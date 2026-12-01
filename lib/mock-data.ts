@@ -271,6 +271,9 @@ export interface Servicio {
   id_servicio_origen?: number | null;
   factura_solicitada?: boolean;
   factura_folio?: string | null;
+  id_anuncio?: number | null;
+  promo_titulo?: string | null;
+  promo_descuento_pct?: number | null;
 }
 
 export interface MensajeChat {

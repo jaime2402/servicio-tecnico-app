@@ -70,6 +70,8 @@ export function serializeOrderLivePayload(idServicio: number) {
     checklistRecepcion: pedido.checklist_recepcion || null,
     esGarantia: Boolean(pedido.es_garantia),
     idServicioOrigen: pedido.id_servicio_origen || null,
+    promoTitulo: pedido.promo_titulo || null,
+    promoDescuentoPct: Number(pedido.promo_descuento_pct || 0),
     garantiaDias: garantiaDiasTotal,
     garantiaDiasRestantes,
     facturaSolicitada: Boolean(pedido.factura_solicitada),

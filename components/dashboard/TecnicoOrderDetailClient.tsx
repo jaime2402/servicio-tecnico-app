@@ -242,9 +242,12 @@ export default function TecnicoOrderDetailClient({
   const [etaDraft, setEtaDraft] = useState(
     initialOrder.etaEstimada || "Lista en 24–48 h tras aprobación"
   );
-  const [quoteLines, setQuoteLines] = useState<QuoteLineDraft[]>(() =>
-    initialOrder.cotizacionDesglose.length > 0
-      ? initialOrder.cotizacionDesglose.map((item, idx) => ({
+  const [quoteLines, setQuoteLines] = useState<QuoteLineDraft[]>(() => {
+    const editable = initialOrder.cotizacionDesglose.filter(
+      (item) => !item.concepto.toLowerCase().startsWith("descuento promoción (")
+    );
+    return editable.length > 0
+      ? editable.map((item, idx) => ({
           id: `line-${idx}`,
           concepto: item.concepto,
           tipo: item.tipo,
@@ -258,8 +261,8 @@ export default function TecnicoOrderDetailClient({
             tipo: "MANO_OBRA",
             costo: "450",
           },
-        ]
-  );
+        ];
+  });
   const [quotePhotos, setQuotePhotos] = useState<UploadedPhotoItem[]>([]);
 
   // Inventario del taller conectado al cotizador
@@ -475,7 +478,17 @@ export default function TecnicoOrderDetailClient({
   const subtotalManoObra = quoteLines
     .filter((l) => l.tipo === "MANO_OBRA")
     .reduce((acc, l) => acc + (parseFloat(l.costo) || 0), 0);
-  const totalBorrador = order.esGarantia ? 0 : subtotalRefacciones + subtotalManoObra;
+  const subtotalBrutoBorrador = subtotalRefacciones + subtotalManoObra;
+  const promoPctAplicable = !order.esGarantia
+    ? Math.min(90, Math.max(0, Number(order.promoDescuentoPct || 0)))
+    : 0;
+  const promoDescuentoBorrador =
+    promoPctAplicable > 0 && subtotalBrutoBorrador > 0
+      ? Number(((subtotalBrutoBorrador * promoPctAplicable) / 100).toFixed(2))
+      : 0;
+  const totalBorrador = order.esGarantia
+    ? 0
+    : Math.max(0, Number((subtotalBrutoBorrador - promoDescuentoBorrador).toFixed(2)));
 
   const evidenciasCliente = order.evidencias.filter((e) => e.etapa === "CLIENTE");
   const evidenciasDiag = order.evidencias.filter((e) => e.etapa === "DIAGNOSTICO");
@@ -1848,11 +1861,37 @@ export default function TecnicoOrderDetailClient({
                     {(canEditQuote
                       ? subtotalManoObra
                       : order.cotizacionDesglose
-                          .filter((i) => i.tipo === "MANO_OBRA")
+                          .filter(
+                            (i) =>
+                              i.tipo === "MANO_OBRA" &&
+                              !i.concepto.toLowerCase().startsWith("descuento promoción (")
+                          )
                           .reduce((a, b) => a + b.costo, 0)
                     ).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                   </dd>
                 </div>
+                {(canEditQuote
+                  ? promoDescuentoBorrador > 0
+                  : order.promoDescuentoPct > 0) && (
+                  <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+                    <dt className="font-medium">
+                      Promoción ({order.promoDescuentoPct}% OFF)
+                    </dt>
+                    <dd className="font-mono font-semibold tabular-nums">
+                      -$
+                      {(canEditQuote
+                        ? promoDescuentoBorrador
+                        : Math.abs(
+                            order.cotizacionDesglose
+                              .filter((i) =>
+                                i.concepto.toLowerCase().startsWith("descuento promoción (")
+                              )
+                              .reduce((a, b) => a + b.costo, 0)
+                          )
+                      ).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                    </dd>
+                  </div>
+                )}
                 <div className="pt-3 border-t border-border flex justify-between items-baseline">
                   <dt className="font-bold text-foreground">Total cliente</dt>
                   <dd className="font-mono text-lg font-bold text-primary tabular-nums">

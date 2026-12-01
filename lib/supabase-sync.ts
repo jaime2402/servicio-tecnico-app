@@ -205,6 +205,9 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
         evidencias: (s.evidencias as any) || [],
         es_garantia: Boolean(s.es_garantia),
         id_servicio_origen: s.servicio_origen_id,
+        id_anuncio: s.id_anuncio ?? null,
+        promo_titulo: s.promo_titulo ?? null,
+        promo_descuento_pct: Number(s.promo_descuento_pct || 0),
       }));
     }
 

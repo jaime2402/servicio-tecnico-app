@@ -92,6 +92,11 @@ export async function GET(
       }
       if (fresh.cita_fecha !== undefined) servicioRaw.cita_fecha = fresh.cita_fecha;
       if (fresh.cita_hora !== undefined) servicioRaw.cita_hora = fresh.cita_hora;
+      if (fresh.id_anuncio !== undefined) servicioRaw.id_anuncio = fresh.id_anuncio;
+      if (fresh.promo_titulo !== undefined) servicioRaw.promo_titulo = fresh.promo_titulo;
+      if (fresh.promo_descuento_pct !== undefined) {
+        servicioRaw.promo_descuento_pct = Number(fresh.promo_descuento_pct || 0);
+      }
     }
     if (freshResena) {
       const score = Number(freshResena.estrellas ?? freshResena.calificacion ?? 5);
@@ -276,6 +281,7 @@ export async function PATCH(
         .filter(
           (item: CotizacionDesgloseItem) =>
             item.concepto.length >= 2 &&
+            !item.concepto.toLowerCase().startsWith("descuento promoción (") &&
             !isNaN(item.costo) &&
             item.costo >= 0 &&
             item.costo <= 200000
@@ -288,8 +294,27 @@ export async function PATCH(
         );
       }
 
-      const totalCalculado = Number(
+      const subtotalBruto = Number(
         desglose.reduce((acc, item) => acc + item.costo, 0).toFixed(2)
+      );
+      const promoPct = !servicioRaw.es_garantia
+        ? Math.min(90, Math.max(0, Number(servicioRaw.promo_descuento_pct || 0)))
+        : 0;
+      const promoDiscount =
+        promoPct > 0 && subtotalBruto > 0
+          ? Number(((subtotalBruto * promoPct) / 100).toFixed(2))
+          : 0;
+
+      if (promoDiscount > 0) {
+        desglose.push({
+          concepto: `Descuento Promoción (${servicioRaw.promo_titulo || `${promoPct}% OFF`} · -${promoPct}%)`,
+          tipo: "MANO_OBRA",
+          costo: -promoDiscount,
+        });
+      }
+
+      const totalCalculado = Number(
+        Math.max(0, subtotalBruto - promoDiscount).toFixed(2)
       );
       if (!servicioRaw.es_garantia && (totalCalculado <= 0 || totalCalculado > 200000)) {
         return NextResponse.json(
