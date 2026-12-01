@@ -71,14 +71,13 @@ export async function GET(
     return NextResponse.json({ error: "Acceso denegado" }, { status: 403 });
   }
 
-  // Lectura fresca de esta orden para reflejar cambios en tiempo real (cotización, pago, estado)
+  // Lectura fresca de esta orden para reflejar cambios en tiempo real (cotización, pago, estado, reseña)
   try {
     const sb = getServiceSupabase();
-    const { data: fresh } = await sb
-      .from("servicios")
-      .select("*")
-      .eq("id_service", idServicio)
-      .maybeSingle();
+    const [{ data: fresh }, { data: freshResena }] = await Promise.all([
+      sb.from("servicios").select("*").eq("id_service", idServicio).maybeSingle(),
+      sb.from("resenas").select("*").eq("id_servicio", idServicio).maybeSingle(),
+    ]);
     if (fresh) {
       servicioRaw.id_tecnico = fresh.id_tecnico ?? null;
       servicioRaw.diagnostico_tecnico = fresh.diagnostico_tecnico ?? null;
@@ -93,6 +92,25 @@ export async function GET(
       }
       if (fresh.cita_fecha !== undefined) servicioRaw.cita_fecha = fresh.cita_fecha;
       if (fresh.cita_hora !== undefined) servicioRaw.cita_hora = fresh.cita_hora;
+    }
+    if (freshResena) {
+      const score = Number(freshResena.estrellas ?? freshResena.calificacion ?? 5);
+      const fechaPub = freshResena.fecha_publicacion ?? new Date().toISOString();
+      const idx = mockStore.resenas.findIndex((r) => r.id_servicio === idServicio);
+      const mapped = {
+        id_rese_a: freshResena.id_resena ?? freshResena.id_rese_a,
+        id_servicio: idServicio,
+        estrellas: score,
+        comentario: freshResena.comentario ?? "",
+        fecha_publicacion: new Date(fechaPub),
+        respuesta_tecnico: freshResena.respuesta_tecnico ?? null,
+        fecha_respuesta: freshResena.fecha_respuesta ? new Date(freshResena.fecha_respuesta) : null,
+      };
+      if (idx !== -1) {
+        mockStore.resenas[idx] = mapped;
+      } else {
+        mockStore.resenas.push(mapped);
+      }
     }
   } catch {
     // fallback a mockStore si Supabase no responde

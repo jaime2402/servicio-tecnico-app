@@ -173,7 +173,8 @@ export default function OrderLiveDetailClient({
           prev.pagado !== fresh.pagado ||
           prev.facturaSolicitada !== fresh.facturaSolicitada ||
           prev.direccionTexto !== fresh.direccionTexto ||
-          Boolean(prev.resena) !== Boolean(fresh.resena);
+          Boolean(prev.resena) !== Boolean(fresh.resena) ||
+          prev.resena?.respuestaTecnico !== fresh.resena?.respuestaTecnico;
         return changed ? fresh : prev;
       });
     } catch {
@@ -766,6 +767,16 @@ export default function OrderLiveDetailClient({
                 <p className="text-sm italic text-foreground max-w-lg mx-auto">
                   &ldquo;{order.resena.comentario}&rdquo;
                 </p>
+                {order.resena.respuestaTecnico && (
+                  <div className="max-w-lg mx-auto rounded-xl border border-primary/25 bg-primary/[0.05] px-4 py-3 text-left space-y-1">
+                    <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-primary">
+                      Respuesta de {order.tecnico?.nom_1 || "tu técnico"}
+                    </p>
+                    <p className="text-xs text-foreground leading-relaxed">
+                      {order.resena.respuestaTecnico}
+                    </p>
+                  </div>
+                )}
               </div>
             ) : (
               <form onSubmit={handleSaveReview} className="space-y-4">
