@@ -315,10 +315,23 @@ export default function TecnicoOrderDetailClient({
     loadTallerInventario();
   }, [loadTallerInventario]);
 
-  const handleAddRefaccionToQuote = () => {
-    const idNum = parseInt(selectedRefId, 10);
-    const ref = tallerRefacciones.find((r) => r.id_refaccion === idNum);
-    if (!ref) return;
+  const isRefCompatibleWithOrder = useCallback(
+    (ref: RefaccionInventarioItem) => {
+      const hay = `${ref.nombre} ${ref.compatibilidad}`.toLowerCase();
+      const marca = (order.marca || "").trim().toLowerCase();
+      const modelo = (order.modelo || "").trim().toLowerCase();
+      if (modelo && hay.includes(modelo)) return true;
+      if (marca && hay.includes(marca)) return true;
+      if (hay.includes("multimarca")) return true;
+      return false;
+    },
+    [order.marca, order.modelo]
+  );
+
+  const compatibleRefacciones = tallerRefacciones.filter(isRefCompatibleWithOrder);
+  const compatibleEnStock = compatibleRefacciones.filter((r) => r.stock > 0);
+
+  const addRefaccionObjToQuote = (ref: RefaccionInventarioItem) => {
     if (ref.stock <= 0) {
       setRequestPartOpen(true);
       setRequestPartName(ref.nombre);
@@ -358,6 +371,13 @@ export default function TecnicoOrderDetailClient({
       "Pieza agregada a la cotización",
       `${ref.nombre} ($${Number(ref.precio_sugerido).toLocaleString("es-MX")} MXN) sumada al total.`
     );
+  };
+
+  const handleAddRefaccionToQuote = () => {
+    const idNum = parseInt(selectedRefId, 10);
+    const ref = tallerRefacciones.find((r) => r.id_refaccion === idNum);
+    if (!ref) return;
+    addRefaccionObjToQuote(ref);
   };
 
   const handleRequestMissingPart = async () => {
@@ -1460,6 +1480,56 @@ export default function TecnicoOrderDetailClient({
                       </div>
                     </div>
 
+                    {/* Estado de stock compatible para este equipo */}
+                    {compatibleEnStock.length > 0 ? (
+                      <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-2.5 space-y-2">
+                        <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          En inventario para {order.marca} {order.modelo} ({compatibleEnStock.length}{" "}
+                          {compatibleEnStock.length === 1 ? "pieza disponible" : "piezas disponibles"}):
+                        </p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {compatibleEnStock.map((ref) => (
+                            <button
+                              key={ref.id_refaccion}
+                              type="button"
+                              onClick={() => addRefaccionObjToQuote(ref)}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:border-emerald-500 hover:bg-emerald-500/10 transition-colors cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3 text-emerald-600" aria-hidden="true" />
+                              <span>{ref.nombre}</span>
+                              <span className="text-muted-foreground">({ref.stock} u.)</span>
+                              <span className="font-mono text-emerald-700 dark:text-emerald-300">
+                                ${Number(ref.precio_sugerido || 0).toLocaleString("es-MX")}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                          No hay piezas en stock registradas específicamente para{" "}
+                          <strong>
+                            {order.marca} {order.modelo}
+                          </strong>
+                          . Si falta alguna, solicítala al taller antes de cotizar para evitar retrasos.
+                        </p>
+                        {!requestPartOpen && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRequestPartName(`Refacción ${order.marca} ${order.modelo}`);
+                              setRequestPartOpen(true);
+                            }}
+                            className="text-[11px] font-bold text-amber-700 dark:text-amber-300 underline cursor-pointer"
+                          >
+                            Solicitar ahora
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     <div className="flex flex-col sm:flex-row gap-2">
                       <select
                         aria-label="Seleccionar refacción del inventario"
@@ -1470,10 +1540,11 @@ export default function TecnicoOrderDetailClient({
                         <option value="">
                           {tallerRefacciones.length === 0
                             ? "Sin refacciones registradas en tu taller aún"
-                            : "Elige una refacción disponible del taller..."}
+                            : "Elige cualquier refacción del inventario del taller..."}
                         </option>
                         {tallerRefacciones.map((ref) => (
                           <option key={ref.id_refaccion} value={String(ref.id_refaccion)}>
+                            {isRefCompatibleWithOrder(ref) ? "[Compatible] " : ""}
                             {ref.nombre} ({ref.sku}) ·{" "}
                             {ref.stock > 0
                               ? `Disponible: ${ref.stock} u.`
