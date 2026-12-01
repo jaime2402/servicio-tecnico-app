@@ -114,6 +114,8 @@ export default async function TecnicoDashboard() {
     const id_servicio = parseInt(String(formData.get("id_servicio") || ""), 10);
     const nuevo_estado = String(formData.get("nuevo_estado") || "").trim().toUpperCase();
     const costoRaw = String(formData.get("costo") || "").trim();
+    const costoRefRaw = String(formData.get("costo_refacciones") || "").trim();
+    const costoMoRaw = String(formData.get("costo_mano_obra") || "").trim();
     const detallesRaw = String(formData.get("detalles") || "").trim();
 
     if (!nuevo_estado || isNaN(id_servicio)) {
@@ -143,9 +145,31 @@ export default async function TecnicoDashboard() {
 
     let costoNum: number | undefined;
     let diagnosticoVal: string | undefined;
+    let desgloseExacto: { concepto: string; tipo: "REFACCION" | "MANO_OBRA"; costo: number }[] | undefined;
 
     if (nuevo_estado === "ESPERANDO COTIZACIÓN") {
-      costoNum = parseFloat(costoRaw);
+      const refNum = costoRefRaw !== "" ? parseFloat(costoRefRaw) : NaN;
+      const moNum = costoMoRaw !== "" ? parseFloat(costoMoRaw) : NaN;
+      if (!isNaN(refNum) && !isNaN(moNum) && refNum >= 0 && moNum >= 0) {
+        costoNum = Number((refNum + moNum).toFixed(2));
+        desgloseExacto = [];
+        if (refNum > 0) {
+          desgloseExacto.push({
+            concepto: "Refacciones y piezas requeridas",
+            tipo: "REFACCION",
+            costo: refNum,
+          });
+        }
+        if (moNum > 0) {
+          desgloseExacto.push({
+            concepto: "Mano de obra técnica y pruebas QA",
+            tipo: "MANO_OBRA",
+            costo: moNum,
+          });
+        }
+      } else {
+        costoNum = parseFloat(costoRaw);
+      }
       if (isNaN(costoNum) || costoNum <= 0 || costoNum > 200000) {
         return {
           ok: false,
@@ -169,6 +193,10 @@ export default async function TecnicoDashboard() {
       diagnostico: diagnosticoVal,
     });
 
+    if (desgloseExacto && desgloseExacto.length > 0) {
+      servicio.cotizacion_desglose = desgloseExacto;
+    }
+
     // Persistir de inmediato en Supabase
     try {
       const sb = getServiceSupabase();
@@ -181,6 +209,7 @@ export default async function TecnicoDashboard() {
         sb.from("servicios").update({
           costo_total: costoNum || servicio.costo_total,
           diagnostico_tecnico: diagnosticoVal || servicio.diagnostico_tecnico,
+          ...(desgloseExacto ? { cotizacion_desglose: desgloseExacto } : {}),
           updated_at: new Date().toISOString(),
         }).eq("id_service", id_servicio),
       ]);

@@ -481,7 +481,12 @@ export default function TecnicoDashboardClient({
   const executeStatusTransition = async (
     idServicio: number,
     nuevoEstado: string,
-    extra?: { costo?: string; detalles?: string }
+    extra?: {
+      costo?: string;
+      detalles?: string;
+      costoRefacciones?: string;
+      costoManoObra?: string;
+    }
   ) => {
     if (submittingOrderId !== null) return;
     setSubmittingOrderId(idServicio);
@@ -491,6 +496,12 @@ export default function TecnicoDashboardClient({
       fd.set("nuevo_estado", nuevoEstado);
       if (extra?.costo !== undefined) fd.set("costo", extra.costo);
       if (extra?.detalles !== undefined) fd.set("detalles", extra.detalles);
+      if (extra?.costoRefacciones !== undefined) {
+        fd.set("costo_refacciones", extra.costoRefacciones);
+      }
+      if (extra?.costoManoObra !== undefined) {
+        fd.set("costo_mano_obra", extra.costoManoObra);
+      }
 
       const result = await actualizarEstado(fd);
       if (result.ok) {
@@ -518,10 +529,21 @@ export default function TecnicoDashboardClient({
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     const detalles = String(formData.get("detalles") || "").trim();
-    const costo = String(formData.get("costo") || "").trim();
+    const refaccionesNum = parseFloat(String(formData.get("costo_refacciones") || "0")) || 0;
+    const manoObraNum = parseFloat(String(formData.get("costo_mano_obra") || "0")) || 0;
+    const total = Number((refaccionesNum + manoObraNum).toFixed(2));
+    if (total <= 0) {
+      toast.error(
+        "Monto requerido",
+        "Ingresa un importe mayor a $0 entre Refacciones y Mano de obra."
+      );
+      return;
+    }
     await executeStatusTransition(idServicio, "ESPERANDO COTIZACIÓN", {
       detalles,
-      costo,
+      costo: String(total),
+      costoRefacciones: String(refaccionesNum),
+      costoManoObra: String(manoObraNum),
     });
   };
 
@@ -1230,23 +1252,42 @@ export default function TecnicoDashboardClient({
                           />
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                           <div className="space-y-1.5">
                             <label
-                              htmlFor={`costo-${servicio.id_service}`}
+                              htmlFor={`ref-${servicio.id_service}`}
                               className="text-xs font-semibold text-muted-foreground"
                             >
-                              Costo estimado (MXN) *
+                              Refacciones (MXN)
                             </label>
                             <input
-                              id={`costo-${servicio.id_service}`}
+                              id={`ref-${servicio.id_service}`}
                               type="number"
-                              name="costo"
-                              min="1"
+                              name="costo_refacciones"
+                              min="0"
                               max="200000"
                               step="0.01"
-                              required
-                              placeholder="1450.00"
+                              defaultValue="0"
+                              placeholder="0.00"
+                              className="w-full h-11 px-3.5 rounded-xl border border-input bg-background text-sm font-semibold tabular-nums text-foreground outline-none focus:border-primary"
+                            />
+                          </div>
+                          <div className="space-y-1.5">
+                            <label
+                              htmlFor={`mo-${servicio.id_service}`}
+                              className="text-xs font-semibold text-muted-foreground"
+                            >
+                              Mano de obra (MXN)
+                            </label>
+                            <input
+                              id={`mo-${servicio.id_service}`}
+                              type="number"
+                              name="costo_mano_obra"
+                              min="0"
+                              max="200000"
+                              step="0.01"
+                              defaultValue="0"
+                              placeholder="0.00"
                               className="w-full h-11 px-3.5 rounded-xl border border-input bg-background text-sm font-semibold tabular-nums text-foreground outline-none focus:border-primary"
                             />
                           </div>
