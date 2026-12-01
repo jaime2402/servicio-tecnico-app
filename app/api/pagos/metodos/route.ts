@@ -20,10 +20,41 @@ export async function GET() {
   if (!user?.id) {
     return NextResponse.json({ error: "No autorizado" }, { status: 401 });
   }
-  if (user.role !== "CLIENTE") {
+  if (user.role !== "CLIENTE" && user.role !== "TALLER") {
     return NextResponse.json({ error: "Acceso denegado" }, { status: 403 });
   }
-  const userId = parseInt(user.id, 10);
+  const entityId = parseInt(user.id, 10);
+
+  if (user.role === "TALLER") {
+    try {
+      const sb = getServiceSupabase();
+      const { data: dbMetodos } = await sb
+        .from("metodos_pago")
+        .select("*")
+        .eq("id_taller", entityId)
+        .order("predeterminado", { ascending: false });
+      const metodos: MetodoPagoGuardado[] = (dbMetodos || []).map((m: {
+        id_metodo: string | number;
+        marca: "Visa" | "Mastercard" | "Amex";
+        ultimos4: string;
+        titular: string;
+        expiracion: string;
+        predeterminado?: boolean;
+      }) => ({
+        id_metodo: String(m.id_metodo),
+        marca: m.marca,
+        ultimos4: m.ultimos4,
+        titular: m.titular,
+        expiracion: m.expiracion,
+        predeterminado: Boolean(m.predeterminado),
+      }));
+      return NextResponse.json({ metodos });
+    } catch {
+      return NextResponse.json({ metodos: [] });
+    }
+  }
+
+  const userId = entityId;
   const usuario = mockStore.usuarios.find((u) => u.id_usuario === userId);
 
   let metodos = usuario?.metodos_pago || [];
@@ -72,13 +103,15 @@ export async function POST(request: Request) {
     if (!user?.id) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
-    if (user.role !== "CLIENTE") {
+    if (user.role !== "CLIENTE" && user.role !== "TALLER") {
       return NextResponse.json({ error: "Acceso denegado" }, { status: 403 });
     }
-    const usuario = mockStore.usuarios.find(
-      (u) => u.id_usuario === parseInt(user.id!, 10)
-    );
-    if (!usuario) {
+    const entityId = parseInt(user.id!, 10);
+    const usuario =
+      user.role === "CLIENTE"
+        ? mockStore.usuarios.find((u) => u.id_usuario === entityId)
+        : null;
+    if (user.role === "CLIENTE" && !usuario) {
       return NextResponse.json({ error: "Usuario no encontrado" }, { status: 404 });
     }
 
@@ -106,10 +139,66 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!usuario.metodos_pago) usuario.metodos_pago = [];
-    const makeDefault = Boolean(body.predeterminado) || usuario.metodos_pago.length === 0;
+    if (user.role === "TALLER") {
+      const sb = getServiceSupabase();
+      const { data: existingRows } = await sb
+        .from("metodos_pago")
+        .select("id_metodo")
+        .eq("id_taller", entityId);
+      const makeDefault = Boolean(body.predeterminado) || !existingRows || existingRows.length === 0;
+      if (makeDefault) {
+        await sb.from("metodos_pago").update({ predeterminado: false }).eq("id_taller", entityId);
+      }
+      const { data: inserted, error: insErr } = await sb
+        .from("metodos_pago")
+        .insert({
+          id_taller: entityId,
+          marca: detectCardBrand(digits),
+          ultimos4: digits.slice(-4),
+          titular,
+          expiracion,
+          predeterminado: makeDefault,
+        })
+        .select("*")
+        .single();
+      if (insErr) {
+        return NextResponse.json({ error: "No se pudo guardar la tarjeta." }, { status: 500 });
+      }
+      const { data: allRows } = await sb
+        .from("metodos_pago")
+        .select("*")
+        .eq("id_taller", entityId)
+        .order("predeterminado", { ascending: false });
+      const metodos: MetodoPagoGuardado[] = (allRows || []).map((m: {
+        id_metodo: string | number;
+        marca: "Visa" | "Mastercard" | "Amex";
+        ultimos4: string;
+        titular: string;
+        expiracion: string;
+        predeterminado?: boolean;
+      }) => ({
+        id_metodo: String(m.id_metodo),
+        marca: m.marca,
+        ultimos4: m.ultimos4,
+        titular: m.titular,
+        expiracion: m.expiracion,
+        predeterminado: Boolean(m.predeterminado),
+      }));
+      const nueva: MetodoPagoGuardado = {
+        id_metodo: String(inserted.id_metodo),
+        marca: inserted.marca,
+        ultimos4: inserted.ultimos4,
+        titular: inserted.titular,
+        expiracion: inserted.expiracion,
+        predeterminado: Boolean(inserted.predeterminado),
+      };
+      return NextResponse.json({ ok: true, metodo: nueva, metodos }, { status: 201 });
+    }
+
+    if (!usuario!.metodos_pago) usuario!.metodos_pago = [];
+    const makeDefault = Boolean(body.predeterminado) || usuario!.metodos_pago.length === 0;
     if (makeDefault) {
-      usuario.metodos_pago.forEach((m) => {
+      usuario!.metodos_pago.forEach((m) => {
         m.predeterminado = false;
       });
     }
@@ -123,7 +212,7 @@ export async function POST(request: Request) {
       predeterminado: makeDefault,
     };
 
-    usuario.metodos_pago.unshift(nueva);
+    usuario!.metodos_pago.unshift(nueva);
 
     // Persistir en Supabase
     try {
@@ -131,10 +220,10 @@ export async function POST(request: Request) {
       await Promise.all([
         sb
           .from("usuarios")
-          .update({ metodos_pago: usuario.metodos_pago as unknown as Record<string, unknown>[] })
-          .eq("id_usuario", usuario.id_usuario),
+          .update({ metodos_pago: usuario!.metodos_pago as unknown as Record<string, unknown>[] })
+          .eq("id_usuario", usuario!.id_usuario),
         sb.from("metodos_pago").insert({
-          id_usuario: usuario.id_usuario,
+          id_usuario: usuario!.id_usuario,
           marca: nueva.marca,
           ultimos4: nueva.ultimos4,
           titular: nueva.titular,
@@ -147,7 +236,7 @@ export async function POST(request: Request) {
     }
     invalidateSyncCache();
 
-    return NextResponse.json({ ok: true, metodo: nueva, metodos: usuario.metodos_pago }, { status: 201 });
+    return NextResponse.json({ ok: true, metodo: nueva, metodos: usuario!.metodos_pago }, { status: 201 });
   } catch (error) {
     console.error("Error agregando tarjeta:", error);
     return NextResponse.json({ error: "Error interno" }, { status: 500 });
@@ -162,9 +251,43 @@ export async function PATCH(request: Request) {
     if (!user?.id) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
-    if (user.role !== "CLIENTE") {
+    if (user.role !== "CLIENTE" && user.role !== "TALLER") {
       return NextResponse.json({ error: "Acceso denegado" }, { status: 403 });
     }
+    const { id_metodo } = await request.json();
+
+    if (user.role === "TALLER") {
+      const entityId = parseInt(user.id!, 10);
+      const sb = getServiceSupabase();
+      await sb.from("metodos_pago").update({ predeterminado: false }).eq("id_taller", entityId);
+      await sb
+        .from("metodos_pago")
+        .update({ predeterminado: true })
+        .eq("id_taller", entityId)
+        .eq("id_metodo", id_metodo);
+      const { data: allRows } = await sb
+        .from("metodos_pago")
+        .select("*")
+        .eq("id_taller", entityId)
+        .order("predeterminado", { ascending: false });
+      const metodos: MetodoPagoGuardado[] = (allRows || []).map((m: {
+        id_metodo: string | number;
+        marca: "Visa" | "Mastercard" | "Amex";
+        ultimos4: string;
+        titular: string;
+        expiracion: string;
+        predeterminado?: boolean;
+      }) => ({
+        id_metodo: String(m.id_metodo),
+        marca: m.marca,
+        ultimos4: m.ultimos4,
+        titular: m.titular,
+        expiracion: m.expiracion,
+        predeterminado: Boolean(m.predeterminado),
+      }));
+      return NextResponse.json({ ok: true, metodos });
+    }
+
     const usuario = mockStore.usuarios.find(
       (u) => u.id_usuario === parseInt(user.id!, 10)
     );
@@ -172,7 +295,6 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: "Sin métodos guardados" }, { status: 404 });
     }
 
-    const { id_metodo } = await request.json();
     const exists = usuario.metodos_pago.some((m) => m.id_metodo === id_metodo);
     if (!exists) {
       return NextResponse.json({ error: "Tarjeta no encontrada" }, { status: 404 });
@@ -208,20 +330,51 @@ export async function DELETE(request: Request) {
     if (!user?.id) {
       return NextResponse.json({ error: "No autorizado" }, { status: 401 });
     }
-    if (user.role !== "CLIENTE") {
+    if (user.role !== "CLIENTE" && user.role !== "TALLER") {
       return NextResponse.json({ error: "Acceso denegado" }, { status: 403 });
     }
+    const { searchParams } = new URL(request.url);
+    const idMetodo = searchParams.get("id");
+    if (!idMetodo) {
+      return NextResponse.json({ error: "Falta id" }, { status: 400 });
+    }
+
+    if (user.role === "TALLER") {
+      const entityId = parseInt(user.id!, 10);
+      const sb = getServiceSupabase();
+      await sb
+        .from("metodos_pago")
+        .delete()
+        .eq("id_taller", entityId)
+        .eq("id_metodo", idMetodo);
+      const { data: allRows } = await sb
+        .from("metodos_pago")
+        .select("*")
+        .eq("id_taller", entityId)
+        .order("predeterminado", { ascending: false });
+      const metodos: MetodoPagoGuardado[] = (allRows || []).map((m: {
+        id_metodo: string | number;
+        marca: "Visa" | "Mastercard" | "Amex";
+        ultimos4: string;
+        titular: string;
+        expiracion: string;
+        predeterminado?: boolean;
+      }) => ({
+        id_metodo: String(m.id_metodo),
+        marca: m.marca,
+        ultimos4: m.ultimos4,
+        titular: m.titular,
+        expiracion: m.expiracion,
+        predeterminado: Boolean(m.predeterminado),
+      }));
+      return NextResponse.json({ ok: true, metodos });
+    }
+
     const usuario = mockStore.usuarios.find(
       (u) => u.id_usuario === parseInt(user.id!, 10)
     );
     if (!usuario?.metodos_pago) {
       return NextResponse.json({ error: "Sin métodos guardados" }, { status: 404 });
-    }
-
-    const { searchParams } = new URL(request.url);
-    const idMetodo = searchParams.get("id");
-    if (!idMetodo) {
-      return NextResponse.json({ error: "Falta id" }, { status: 400 });
     }
 
     usuario.metodos_pago = usuario.metodos_pago.filter((m) => m.id_metodo !== idMetodo);

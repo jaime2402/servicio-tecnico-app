@@ -161,6 +161,12 @@ export async function PATCH(request: Request) {
       });
     }
 
+    const metodoPago =
+      body.metodo_pago === "Transferencia" ? "Transferencia SPEI" : "Tarjeta";
+    const detalleMetodo = body.detalle_metodo
+      ? String(body.detalle_metodo).slice(0, 80)
+      : metodoPago;
+
     try {
       const sb = getServiceSupabase();
       await sb.from("suscripciones_taller").upsert(
@@ -176,6 +182,15 @@ export async function PATCH(request: Request) {
         },
         { onConflict: "id_taller" }
       );
+      await sb.from("pagos_suscripcion").insert({
+        id_taller: tallerId,
+        plan,
+        periodo,
+        monto: precio,
+        metodo_pago: metodoPago,
+        detalle_metodo: detalleMetodo,
+        estado: "PAGADO",
+      });
       if (misAds.length > 0) {
         const reactivatedIds = misAds.filter((a) => a.activo).map((a) => a.id_anuncio);
         if (reactivatedIds.length > 0) {
