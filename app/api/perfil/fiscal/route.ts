@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { mockStore, type DatosFiscales } from "@/lib/mock-data";
+import { getServiceSupabase } from "@/lib/supabase";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
 const RFC_REGEX = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
 
 export async function GET() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id) {
@@ -28,6 +31,7 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
+    await syncStoreWithSupabase();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
     if (!user?.id) {
@@ -71,6 +75,17 @@ export async function PUT(request: Request) {
       cp_fiscal,
     };
     usuario.datos_fiscales = fiscal;
+
+    try {
+      const sb = getServiceSupabase();
+      await sb
+        .from("usuarios")
+        .update({ datos_fiscales: fiscal as unknown as Record<string, unknown> })
+        .eq("id_usuario", userId);
+    } catch (err) {
+      console.warn("Aviso guardando datos fiscales en Supabase:", err);
+    }
+    invalidateSyncCache();
 
     return NextResponse.json({ ok: true, datos_fiscales: fiscal });
   } catch (error) {

@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { mockStore, type MetodoPagoGuardado } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ function detectCardBrand(digits: string): "Visa" | "Mastercard" | "Amex" {
 }
 
 export async function GET() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id) {
@@ -37,8 +39,15 @@ export async function GET() {
         .order("predeterminado", { ascending: false });
 
       if (dbMetodos && dbMetodos.length > 0) {
-        metodos = dbMetodos.map((m: any) => ({
-          id_metodo: m.id_metodo,
+        metodos = dbMetodos.map((m: {
+          id_metodo: string | number;
+          marca: "Visa" | "Mastercard" | "Amex";
+          ultimos4: string;
+          titular: string;
+          expiracion: string;
+          predeterminado?: boolean;
+        }) => ({
+          id_metodo: String(m.id_metodo),
           marca: m.marca,
           ultimos4: m.ultimos4,
           titular: m.titular,
@@ -57,6 +66,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    await syncStoreWithSupabase();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
     if (!user?.id) {
@@ -119,9 +129,11 @@ export async function POST(request: Request) {
     try {
       const sb = getServiceSupabase();
       await Promise.all([
-        sb.from("usuarios").update({ metodos_pago: usuario.metodos_pago as any }).eq("id_usuario", usuario.id_usuario),
+        sb
+          .from("usuarios")
+          .update({ metodos_pago: usuario.metodos_pago as unknown as Record<string, unknown>[] })
+          .eq("id_usuario", usuario.id_usuario),
         sb.from("metodos_pago").insert({
-          id_metodo: nueva.id_metodo,
           id_usuario: usuario.id_usuario,
           marca: nueva.marca,
           ultimos4: nueva.ultimos4,
@@ -133,6 +145,7 @@ export async function POST(request: Request) {
     } catch (err) {
       console.warn("Aviso actualizando métodos de pago en Supabase:", err);
     }
+    invalidateSyncCache();
 
     return NextResponse.json({ ok: true, metodo: nueva, metodos: usuario.metodos_pago }, { status: 201 });
   } catch (error) {
@@ -143,6 +156,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    await syncStoreWithSupabase();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
     if (!user?.id) {
@@ -170,12 +184,14 @@ export async function PATCH(request: Request) {
 
     try {
       const sb = getServiceSupabase();
-      await sb.from("usuarios").update({ metodos_pago: usuario.metodos_pago as any }).eq("id_usuario", usuario.id_usuario);
-      await sb.from("metodos_pago").update({ predeterminado: false }).eq("id_usuario", usuario.id_usuario);
-      await sb.from("metodos_pago").update({ predeterminado: true }).eq("id_metodo", id_metodo).eq("id_usuario", usuario.id_usuario);
+      await sb
+        .from("usuarios")
+        .update({ metodos_pago: usuario.metodos_pago as unknown as Record<string, unknown>[] })
+        .eq("id_usuario", usuario.id_usuario);
     } catch (err) {
       console.warn("Aviso actualizando métodos de pago en Supabase:", err);
     }
+    invalidateSyncCache();
 
     return NextResponse.json({ ok: true, metodos: usuario.metodos_pago });
   } catch (error) {
@@ -186,6 +202,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    await syncStoreWithSupabase();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
     if (!user?.id) {
@@ -217,11 +234,14 @@ export async function DELETE(request: Request) {
 
     try {
       const sb = getServiceSupabase();
-      await sb.from("usuarios").update({ metodos_pago: usuario.metodos_pago as any }).eq("id_usuario", usuario.id_usuario);
-      await sb.from("metodos_pago").delete().eq("id_metodo", idMetodo).eq("id_usuario", usuario.id_usuario);
+      await sb
+        .from("usuarios")
+        .update({ metodos_pago: usuario.metodos_pago as unknown as Record<string, unknown>[] })
+        .eq("id_usuario", usuario.id_usuario);
     } catch (err) {
       console.warn("Aviso actualizando métodos de pago en Supabase:", err);
     }
+    invalidateSyncCache();
 
     return NextResponse.json({ ok: true, metodos: usuario.metodos_pago });
   } catch (error) {
