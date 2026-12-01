@@ -18,7 +18,7 @@ export default async function DashboardNotFound() {
           : "/cliente";
   const homeLabel =
     role === "ADMIN"
-      ? "Volver al Panel de Despacho"
+      ? "Volver al Panel Principal"
       : role === "TECNICO"
         ? "Volver a Ruta de Servicios"
         : role === "TALLER"

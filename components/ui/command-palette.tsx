@@ -95,7 +95,7 @@ export function CommandPaletteModal({
             {
               id: "adm-home",
               group: "Operación Admin",
-              label: "Panel de Despacho y Kanban",
+              label: "Panel Principal y Kanban",
               hint: "G D",
               keywords: "admin despacho ordenes kanban",
               icon: LayoutDashboard,

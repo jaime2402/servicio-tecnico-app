@@ -92,7 +92,7 @@ function getNavGroups(
         items: [
           {
             href: "/admin",
-            label: "Panel de Despacho",
+            label: "Panel Principal",
             icon: LayoutDashboard,
             badge: pendingOrdersCount ? String(pendingOrdersCount) : undefined,
           },
@@ -444,7 +444,7 @@ function buildBreadcrumbs(
   };
   if (adminSubpages[pathname]) {
     return [
-      { label: "Panel de Despacho", href: "/admin" },
+      { label: "Panel Principal", href: "/admin" },
       { label: adminSubpages[pathname] },
     ];
   }

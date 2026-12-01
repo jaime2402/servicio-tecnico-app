@@ -3,6 +3,7 @@
 import { useState, useMemo, useRef, useEffect, useSyncExternalStore } from "react";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Area,
   AreaChart,
@@ -20,6 +21,9 @@ import {
   BarChart3,
   CheckCircle2,
   Columns3,
+  Crown,
+  Download,
+  LifeBuoy,
   Loader2,
   QrCode,
   RefreshCw,
@@ -27,6 +31,7 @@ import {
   Store,
   Table2,
   UserCheck,
+  Users,
   Wrench,
   X,
 } from "lucide-react";
@@ -72,6 +77,18 @@ export interface AdminOrderRow {
   fechaIso: string;
   codigoQrEquipo?: string;
   codigoQrOrden?: string;
+  pagado?: boolean;
+}
+
+export interface AdminPlatformSummary {
+  talleresCount: number;
+  talleresProPartner: number;
+  mrrTotal: number;
+  clientesCount: number;
+  ingresosPagados: number;
+  ingresosPendientes: number;
+  ticketsAbiertos: number;
+  solicitudesTechPendientes: number;
 }
 
 export interface AdminTechOption {
@@ -84,19 +101,11 @@ export interface AdminTechOption {
 interface AdminDashboardClientProps {
   ordenes: AdminOrderRow[];
   tecnicos: AdminTechOption[];
+  platformSummary: AdminPlatformSummary;
   asignarTecnico: (formData: FormData) => Promise<void>;
 }
 
 type StatusFilter = "ALL" | "PENDING" | "ACTIVE" | "DONE";
-
-const WEEKLY_HISTORY_BASE = [
-  { dia: "Lun", ordenes: 4, ingresos: 4200 },
-  { dia: "Mar", ordenes: 6, ingresos: 6850 },
-  { dia: "Mié", ordenes: 5, ingresos: 5400 },
-  { dia: "Jue", ordenes: 8, ingresos: 9100 },
-  { dia: "Vie", ordenes: 7, ingresos: 7950 },
-  { dia: "Sáb", ordenes: 5, ingresos: 5800 },
-];
 
 function AssignSubmitButton({ label = "Asignar", fullWidth = false }: { label?: string; fullWidth?: boolean }) {
   const { pending } = useFormStatus();
@@ -123,8 +132,10 @@ function AssignSubmitButton({ label = "Asignar", fullWidth = false }: { label?: 
 export default function AdminDashboardClient({
   ordenes,
   tecnicos,
+  platformSummary,
   asignarTecnico,
 }: AdminDashboardClientProps) {
+  const router = useRouter();
   const [filter, setFilter] = useState<StatusFilter>("ALL");
   const [dispatchView, setDispatchView] = useState<"table" | "kanban">("table");
   const [query, setQuery] = useState("");
@@ -150,6 +161,20 @@ export default function AdminDashboardClient({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        router.refresh();
+      }
+    }, 10000);
+    const onFocus = () => router.refresh();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [router]);
+
   const totalOrdenes = ordenes.length;
   const pendientes = ordenes.filter((o) => !o.id_tecnico).length;
   const finalizadas = ordenes.filter(
@@ -163,13 +188,37 @@ export default function AdminDashboardClient({
 
   const ingresosTotales = ordenes.reduce((sum, o) => sum + o.costoTotal, 0);
 
-  const weeklyActivity = useMemo(
-    () => [
-      ...WEEKLY_HISTORY_BASE,
-      { dia: "Hoy", ordenes: totalOrdenes, ingresos: ingresosTotales },
-    ],
-    [totalOrdenes, ingresosTotales]
-  );
+  const weeklyActivity = useMemo(() => {
+    const dayNames = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+    const today = new Date();
+    const buckets: { key: string; dia: string; ordenes: number; ingresos: number }[] = [];
+    for (let offset = 6; offset >= 0; offset -= 1) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      buckets.push({
+        key,
+        dia: offset === 0 ? "Hoy" : dayNames[d.getDay()],
+        ordenes: 0,
+        ingresos: 0,
+      });
+    }
+    const bucketMap = new Map(buckets.map((b) => [b.key, b]));
+    for (const o of ordenes) {
+      const d = new Date(o.fechaIso);
+      if (isNaN(d.getTime())) continue;
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      const b = bucketMap.get(key);
+      if (b) {
+        b.ordenes += 1;
+        b.ingresos += Number(o.costoTotal || 0);
+      }
+    }
+    return buckets.map(({ dia, ordenes: count, ingresos }) => ({
+      dia,
+      ordenes: count,
+      ingresos,
+    }));
+  }, [ordenes]);
 
   const hardwareBreakdown = useMemo(() => {
     const counts = new Map<string, number>();
@@ -220,14 +269,39 @@ export default function AdminDashboardClient({
             Centro de Operaciones LinkFix
           </p>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-foreground mt-1">
-            Panel de Despacho y Analítica
+            Panel Principal
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
-            Asigna técnicos según carga actual, monitorea órdenes y consulta el rendimiento semanal.
+            Supervisa la red de talleres, ingresos reales, asignaciones técnicas y rendimiento semanal en tiempo real.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              const header = "Folio,Cliente,Taller,Equipo,Estado,Tecnico,Total MXN,Pagado,Fecha";
+              const rows = filteredOrders.map(
+                (o) =>
+                  `"${o.id_service}","${o.clienteNombre}","${o.tallerNombre || "Sin taller"}","${o.marca} ${o.modelo}","${o.estadoActual}","${o.tecnicoNombre || "Sin asignar"}","${o.costoTotal.toFixed(2)}","${o.pagado ? "SI" : "NO"}","${new Date(o.fechaIso).toLocaleDateString("es-MX")}"`
+              );
+              const blob = new Blob([[header, ...rows].join("\n")], {
+                type: "text/csv;charset=utf-8;",
+              });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = "linkfix-ordenes-admin.csv";
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+            className="rounded-xl h-9 text-xs font-semibold cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5 mr-1.5 text-primary" aria-hidden="true" />
+            Exportar CSV
+          </Button>
           <Button asChild variant="outline" size="sm" className="rounded-xl h-9 text-xs font-semibold">
             <Link href="/admin/auditoria">Auditoría y alertas</Link>
           </Button>
@@ -254,10 +328,10 @@ export default function AdminDashboardClient({
         <KpiMetricCard
           label="Órdenes registradas"
           value={String(totalOrdenes)}
-          delta="+14.2%"
+          delta={`${finalizadas} cerradas`}
           positive
-          subtitle={`${enProceso} activas · ${finalizadas} cerradas`}
-          spark={[3, 4, 4, 5, 6, 5, totalOrdenes]}
+          subtitle={`${enProceso} activas · ${pendientes} sin asignar`}
+          spark={weeklyActivity.map((d) => d.ordenes)}
         />
         <KpiMetricCard
           label="Pendientes de asignar"
@@ -265,7 +339,7 @@ export default function AdminDashboardClient({
           delta={pendientes > 0 ? "Atención" : "Al día"}
           positive={pendientes === 0}
           subtitle={pendientes > 0 ? "Requieren técnico asignado" : "Sin cola de espera"}
-          spark={[4, 3, 2, 3, 2, 1, pendientes]}
+          spark={[0, 0, 0, 0, 0, 0, pendientes]}
         />
         <KpiMetricCard
           label="Carga técnica"
@@ -273,16 +347,106 @@ export default function AdminDashboardClient({
           delta={`${tecnicosOcupados}/${tecnicos.length}`}
           positive
           subtitle="Especialistas con orden activa"
-          spark={[40, 55, 60, 50, 70, 65, porcentajeCarga]}
+          spark={[0, 0, 0, 0, 0, 0, porcentajeCarga]}
         />
         <KpiMetricCard
           label="Volumen cotizado"
           value={`$${ingresosTotales.toLocaleString("es-MX")}`}
-          delta="+18.5%"
+          delta={`$${platformSummary.ingresosPagados.toLocaleString("es-MX")} cobrado`}
           positive
-          subtitle="MXN en órdenes registradas"
-          spark={[2800, 4100, 5200, 6400, 7100, 7900, ingresosTotales]}
+          subtitle={
+            platformSummary.ingresosPendientes > 0
+              ? `$${platformSummary.ingresosPendientes.toLocaleString("es-MX")} MXN por cobrar`
+              : "100% liquidado en órdenes activas"
+          }
+          spark={weeklyActivity.map((d) => d.ingresos)}
         />
+      </section>
+
+      {/* Resumen de Red, Suscripciones y Soporte */}
+      <section
+        aria-label="Resumen de plataforma"
+        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3"
+      >
+        <Link
+          href="/admin/talleres"
+          className="rounded-2xl border border-border bg-card p-4 hover:border-primary/40 transition-colors flex items-center justify-between gap-3"
+        >
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Centros LinkFix
+            </p>
+            <p className="text-lg font-bold text-foreground tabular-nums">
+              {platformSummary.talleresCount} sucursales
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {platformSummary.talleresProPartner} con plan Pro / Partner
+            </p>
+          </div>
+          <div className="size-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <Store className="w-5 h-5" aria-hidden="true" />
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/suscripciones"
+          className="rounded-2xl border border-border bg-card p-4 hover:border-primary/40 transition-colors flex items-center justify-between gap-3"
+        >
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              MRR Suscripciones
+            </p>
+            <p className="text-lg font-bold text-foreground tabular-nums">
+              ${platformSummary.mrrTotal.toLocaleString("es-MX")} MXN
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Ingreso mensual recurrente
+            </p>
+          </div>
+          <div className="size-10 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <Crown className="w-5 h-5" aria-hidden="true" />
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/usuarios"
+          className="rounded-2xl border border-border bg-card p-4 hover:border-primary/40 transition-colors flex items-center justify-between gap-3"
+        >
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Clientes registrados
+            </p>
+            <p className="text-lg font-bold text-foreground tabular-nums">
+              {platformSummary.clientesCount} usuarios
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              Cuentas activas en plataforma
+            </p>
+          </div>
+          <div className="size-10 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <Users className="w-5 h-5" aria-hidden="true" />
+          </div>
+        </Link>
+
+        <Link
+          href="/admin/mensajes"
+          className="rounded-2xl border border-border bg-card p-4 hover:border-primary/40 transition-colors flex items-center justify-between gap-3"
+        >
+          <div className="space-y-0.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Soporte y Solicitudes
+            </p>
+            <p className="text-lg font-bold text-foreground tabular-nums">
+              {platformSummary.ticketsAbiertos} tickets
+            </p>
+            <p className="text-[11px] text-muted-foreground">
+              {platformSummary.solicitudesTechPendientes} ingresos técnicos pendientes
+            </p>
+          </div>
+          <div className="size-10 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+            <LifeBuoy className="w-5 h-5" aria-hidden="true" />
+          </div>
+        </Link>
       </section>
 
       {/* PANEL DE DESPACHO (Filtrable + Buscable con '/' + QR Ticket) */}

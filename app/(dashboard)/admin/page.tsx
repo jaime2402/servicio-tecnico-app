@@ -1,6 +1,10 @@
 import {
   getFullServicios,
+  getFullTalleres,
   getFullTecnicos,
+  getTicketsSoporte,
+  isTallerSuscripcionActiva,
+  mockStore,
   registrarCambioEstadoServicio,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
@@ -8,6 +12,7 @@ import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync"
 import { revalidatePath } from "next/cache";
 import AdminDashboardClient, {
   type AdminOrderRow,
+  type AdminPlatformSummary,
   type AdminTechOption,
 } from "@/components/dashboard/AdminDashboardClient";
 
@@ -57,7 +62,34 @@ export default async function AdminDashboard() {
     fechaIso: s.fecha_creacion.toISOString(),
     codigoQrEquipo: s.equipos.codigo_qr,
     codigoQrOrden: s.codigo_qr,
+    pagado: Boolean(s.pagado),
   }));
+
+  const talleresAll = getFullTalleres();
+  const talleresActivosSub = talleresAll.filter((t) => isTallerSuscripcionActiva(t));
+  const mrrTotal = talleresActivosSub.reduce(
+    (sum, t) => sum + Number(t.suscripcion?.precio_mensual || 0),
+    0
+  );
+  const ingresosPagados = ordenes
+    .filter((o) => o.pagado)
+    .reduce((sum, o) => sum + o.costoTotal, 0);
+  const ingresosPendientes = ordenes
+    .filter((o) => !o.pagado && o.estadoActual !== "CANCELADO")
+    .reduce((sum, o) => sum + o.costoTotal, 0);
+
+  const platformSummary: AdminPlatformSummary = {
+    talleresCount: talleresAll.length,
+    talleresProPartner: talleresActivosSub.length,
+    mrrTotal,
+    clientesCount: mockStore.usuarios.length,
+    ingresosPagados,
+    ingresosPendientes,
+    ticketsAbiertos: getTicketsSoporte().filter((t) => t.estado !== "RESUELTO").length,
+    solicitudesTechPendientes: (mockStore.solicitudes_tecnicos || []).filter(
+      (x) => x.estado === "PENDIENTE"
+    ).length,
+  };
 
   async function asignarTecnico(formData: FormData) {
     "use server";
@@ -105,6 +137,7 @@ export default async function AdminDashboard() {
     <AdminDashboardClient
       ordenes={ordenes}
       tecnicos={tecnicos}
+      platformSummary={platformSummary}
       asignarTecnico={asignarTecnico}
     />
   );
