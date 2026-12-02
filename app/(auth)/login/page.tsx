@@ -187,9 +187,12 @@ export default function LoginPage() {
           {/* Marca + título */}
           <div className="space-y-3">
             <Link href="/nosotros" className="inline-flex items-center gap-2.5 group">
-              <span className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold text-sm shadow-xs transition-transform group-hover:scale-105">
-                LF
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/favicon.ico"
+                alt="LinkFix"
+                className="size-9 shrink-0 rounded-xl object-contain shadow-xs transition-transform group-hover:scale-105"
+              />
               <div className="leading-none">
                 <span className="block text-xl font-bold tracking-tight text-foreground">
                   LINK<span className="text-primary">FIX</span>

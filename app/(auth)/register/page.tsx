@@ -424,9 +424,12 @@ export default function RegisterPage() {
           {/* Marca + título */}
           <div className="space-y-2">
             <Link href="/nosotros" className="inline-flex items-center gap-2.5">
-              <span className="flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground font-bold text-xs shadow-xs">
-                LF
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/favicon.ico"
+                alt="LinkFix"
+                className="size-8 shrink-0 rounded-xl object-contain shadow-xs"
+              />
               <span className="text-lg font-bold tracking-tight text-foreground">
                 LINK<span className="text-primary">FIX</span>
               </span>

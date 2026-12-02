@@ -69,9 +69,12 @@ export default async function VerificarQrPage({
             </Link>
             <span className="h-4 w-px bg-border" aria-hidden="true" />
             <div className="flex items-center gap-2">
-              <span className="flex size-7 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-xs">
-                LF
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/favicon.ico"
+                alt="LinkFix"
+                className="size-7 shrink-0 rounded-lg object-contain"
+              />
               <span className="text-sm font-bold tracking-tight">
                 LINK<span className="text-primary">FIX</span>{" "}
                 <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground ml-1">

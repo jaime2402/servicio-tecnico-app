@@ -586,9 +586,12 @@ export default function DashboardShell({
             className="flex items-center gap-2.5 min-w-0 min-h-11 lg:min-h-0"
             title={isCollapsed ? "LinkFix" : undefined}
           >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-xs shadow-xs">
-              LF
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/favicon.ico"
+              alt="LinkFix"
+              className="size-8 shrink-0 rounded-lg object-contain shadow-xs"
+            />
             {!isCollapsed && (
               <div className="min-w-0">
                 <span className="block truncate text-sm font-bold tracking-tight text-sidebar-foreground leading-none">
