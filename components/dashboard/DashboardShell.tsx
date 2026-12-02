@@ -588,9 +588,9 @@ export default function DashboardShell({
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/favicon.ico"
+              src="/images/logo-linkfix.png"
               alt="LinkFix"
-              className="size-8 shrink-0 rounded-lg object-contain shadow-xs"
+              className="size-8 shrink-0 rounded-lg object-contain"
             />
             {!isCollapsed && (
               <div className="min-w-0">

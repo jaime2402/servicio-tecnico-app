@@ -71,7 +71,7 @@ export default async function VerificarQrPage({
             <div className="flex items-center gap-2">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/favicon.ico"
+                src="/images/logo-linkfix.png"
                 alt="LinkFix"
                 className="size-7 shrink-0 rounded-lg object-contain"
               />

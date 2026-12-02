@@ -189,9 +189,9 @@ export default function LoginPage() {
             <Link href="/nosotros" className="inline-flex items-center gap-2.5 group">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/favicon.ico"
+                src="/images/logo-linkfix.png"
                 alt="LinkFix"
-                className="size-9 shrink-0 rounded-xl object-contain shadow-xs transition-transform group-hover:scale-105"
+                className="size-9 shrink-0 rounded-xl object-contain transition-transform group-hover:scale-105"
               />
               <div className="leading-none">
                 <span className="block text-xl font-bold tracking-tight text-foreground">

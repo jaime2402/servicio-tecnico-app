@@ -109,9 +109,9 @@ export default function NosotrosLandingClient() {
           <Link href="/" className="flex items-center gap-2.5 group">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src="/favicon.ico"
+              src="/images/logo-linkfix.png"
               alt="LinkFix"
-              className="size-8 shrink-0 rounded-lg object-contain shadow-xs"
+              className="size-8 shrink-0 rounded-lg object-contain"
             />
             <span className="text-lg font-bold tracking-tight text-foreground">
               LINK<span className="text-primary">FIX</span>
@@ -168,7 +168,7 @@ export default function NosotrosLandingClient() {
                     <DialogPrimitive.Title className="flex items-center gap-2 text-base font-bold text-foreground">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src="/favicon.ico"
+                        src="/images/logo-linkfix.png"
                         alt="LinkFix"
                         className="size-7 shrink-0 rounded-lg object-contain"
                       />
