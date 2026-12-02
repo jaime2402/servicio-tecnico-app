@@ -1,4 +1,5 @@
 import { getFullTecnicos } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect, notFound } from "next/navigation";
@@ -24,6 +25,7 @@ type Props = {
 };
 
 export default async function PerfilPublicoTecnico({ params }: Props) {
+  await syncStoreWithSupabase();
   const { id } = await params;
   const session = await getServerSession(authOptions);
   const user = session?.user as { id: string; role: string; name?: string | null } | undefined;

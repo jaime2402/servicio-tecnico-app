@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { redirect } from "next/navigation";
 import { getFullTalleres, mockStore } from "@/lib/mock-data";
+import { syncStoreWithSupabase } from "@/lib/supabase-sync";
 import TecnicoVinculacionGateClient, {
   type VinculacionGatePayload,
 } from "@/components/dashboard/TecnicoVinculacionGateClient";
@@ -9,6 +10,7 @@ import TecnicoVinculacionGateClient, {
 export const dynamic = "force-dynamic";
 
 export default async function TecnicoVincularPage() {
+  await syncStoreWithSupabase();
   const talleres = getFullTalleres();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;

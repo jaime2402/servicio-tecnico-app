@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getNextId, mockStore, type Taller } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { validateWorkshopDateTime } from "@/lib/workshop-hours";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ function sanitizeTallerForCita(t?: Taller | null) {
 }
 
 export async function GET() {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id || !user.role) {
@@ -44,6 +46,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    await syncStoreWithSupabase();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
     if (!user?.id || !user.role) {
@@ -135,6 +138,7 @@ export async function POST(request: Request) {
       if (dbCita?.id_cita) {
         nuevaCita.id_cita = dbCita.id_cita;
       }
+      invalidateSyncCache();
     } catch (dbErr) {
       console.warn("Aviso guardando cita en Supabase:", dbErr);
     }
@@ -157,6 +161,7 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  await syncStoreWithSupabase();
   const session = await getServerSession(authOptions);
   const user = session?.user as { id?: string; role?: string } | undefined;
   if (!user?.id || !user.role) {
