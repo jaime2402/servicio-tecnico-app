@@ -884,12 +884,12 @@ export default function RegisterPage() {
                 )}
               </div>
 
-              {/* SECCIÓN 3: VERIFICACIÓN KYB MÉXICO (SAT + IDENTIDAD + LOCAL) */}
+              {/* SECCIÓN 3: VERIFICACIÓN KYB */}
               <div className="rounded-2xl border border-border bg-card p-4 space-y-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                    3. Verificación KYB México (Taller real)
+                    3. Verificación KYB
                   </p>
                   <span className="text-[10px] font-medium text-muted-foreground">
                     Máx. 4 MB c/u
@@ -898,23 +898,44 @@ export default function RegisterPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-foreground">
+                    <span className="block text-xs font-semibold text-foreground">
                       Régimen / Tipo de persona *
-                    </label>
-                    <select
-                      value={tipoPersona}
-                      onChange={(e) =>
-                        setTipoPersona(e.target.value as "FISICA" | "MORAL")
-                      }
-                      className={inputCls}
+                    </span>
+                    <div
+                      role="radiogroup"
+                      aria-label="Régimen fiscal"
+                      className="grid grid-cols-2 gap-1 rounded-xl border border-input bg-muted/40 p-1 h-10"
                     >
-                      <option value="FISICA">Persona Física / RESICO</option>
-                      <option value="MORAL">Persona Moral (Empresa)</option>
-                    </select>
+                      {(
+                        [
+                          { id: "FISICA", label: "Física / RESICO" },
+                          { id: "MORAL", label: "Persona Moral" },
+                        ] as const
+                      ).map((opt) => {
+                        const active = tipoPersona === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => setTipoPersona(opt.id)}
+                            className={cn(
+                              "rounded-lg text-[11px] font-semibold transition-all cursor-pointer truncate px-2",
+                              active
+                                ? "bg-primary text-primary-foreground shadow-xs"
+                                : "text-muted-foreground hover:text-foreground hover:bg-card/60"
+                            )}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                   <div className="space-y-1">
-                    <label htmlFor="tal-clabe" className="text-xs font-semibold text-foreground">
-                      CLABE interbancaria (18 dígitos, opcional)
+                    <label htmlFor="tal-clabe" className="block text-xs font-semibold text-foreground">
+                      CLABE (18 dígitos, opcional)
                     </label>
                     <input
                       id="tal-clabe"
