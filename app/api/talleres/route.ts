@@ -113,9 +113,9 @@ export async function POST(req: Request) {
       }
     }
 
-    if (cleanRfc && !/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(cleanRfc)) {
+    if (!cleanRfc || !/^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/.test(cleanRfc)) {
       return NextResponse.json(
-        { error: "El formato de RFC no es válido (12 o 13 caracteres alfanuméricos)." },
+        { error: "Ingresa un RFC válido del negocio (12 o 13 caracteres alfanuméricos)." },
         { status: 400 }
       );
     }
@@ -123,7 +123,7 @@ export async function POST(req: Request) {
     const cleanClabe = String(clabe || "").replace(/\D/g, "");
     if (cleanClabe && cleanClabe.length !== 18) {
       return NextResponse.json(
-        { error: "La CLABE interbancaria debe tener exactamente 18 dígitos." },
+        { error: "La cuenta bancaria interbancaria debe tener exactamente 18 dígitos." },
         { status: 400 }
       );
     }

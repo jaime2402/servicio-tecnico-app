@@ -774,13 +774,14 @@ export default function RegisterPage() {
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="tal-rfc" className="text-xs font-semibold text-foreground">
-                      RFC <span className="text-muted-foreground font-normal">(opcional)</span>
+                      RFC del negocio *
                     </label>
                     <input
                       id="tal-rfc"
                       name="rfc"
+                      required
                       maxLength={13}
-                      placeholder="LFX240101AB1"
+                      placeholder="Ej. LFX240101AB1"
                       className={cn(inputCls, "font-mono uppercase")}
                     />
                   </div>
@@ -935,7 +936,7 @@ export default function RegisterPage() {
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="tal-clabe" className="block text-xs font-semibold text-foreground">
-                      CLABE (18 dígitos, opcional)
+                      Cuenta bancaria para pagos (opcional)
                     </label>
                     <input
                       id="tal-clabe"
@@ -943,7 +944,7 @@ export default function RegisterPage() {
                       onChange={(e) =>
                         setClabe(e.target.value.replace(/\D/g, "").slice(0, 18))
                       }
-                      placeholder="012345678901234567"
+                      placeholder="18 dígitos interbancarios"
                       className={cn(inputCls, "font-mono")}
                     />
                   </div>
