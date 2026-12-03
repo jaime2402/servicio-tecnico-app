@@ -667,44 +667,46 @@ export default function AdminTalleresClient({
           }
         }}
       >
-        <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
+        <DialogContent className="w-[calc(100vw-2rem)] sm:max-w-2xl max-h-[90dvh] overflow-y-auto overflow-x-hidden">
           {reviewTaller && (
             <>
-              <DialogHeader>
-                <DialogTitle className="flex items-center gap-2">
-                  <ShieldCheck className="w-5 h-5 text-primary" />
-                  Expediente KYB · {reviewTaller.razon_social}
+              <DialogHeader className="pr-8">
+                <DialogTitle className="flex items-center gap-2 break-words">
+                  <ShieldCheck className="w-5 h-5 text-primary shrink-0" />
+                  <span className="min-w-0 break-words">
+                    Expediente KYB · {reviewTaller.razon_social}
+                  </span>
                 </DialogTitle>
                 <DialogDescription>
                   Verifica los datos fiscales ante el SAT, identidad del responsable y evidencia física del taller antes de autorizar su publicación.
                 </DialogDescription>
               </DialogHeader>
 
-              <div className="space-y-4 pt-2 text-xs">
+              <div className="space-y-4 pt-2 text-xs min-w-0">
                 {/* Datos generales y fiscales */}
-                <div className="rounded-xl border border-border bg-muted/30 p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div>
+                <div className="rounded-xl border border-border bg-muted/30 p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0">
+                  <div className="min-w-0">
                     <span className="text-muted-foreground block">Razón social</span>
-                    <strong className="text-foreground">{reviewTaller.razon_social}</strong>
+                    <strong className="text-foreground break-words">{reviewTaller.razon_social}</strong>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-muted-foreground block">RFC / Régimen</span>
-                    <strong className="font-mono text-foreground">
+                    <strong className="font-mono text-foreground break-words">
                       {reviewTaller.rfc} ·{" "}
                       {reviewTaller.kyb_expediente?.tipo_persona === "MORAL"
                         ? "Persona Moral"
                         : "Persona Física / RESICO"}
                     </strong>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-muted-foreground block">Titular / Representante</span>
-                    <strong className="text-foreground">
+                    <strong className="text-foreground break-words">
                       {reviewTaller.nombre_dueno || "No especificado"} ({reviewTaller.email_dueno})
                     </strong>
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-muted-foreground block">Teléfono y Horario</span>
-                    <strong className="text-foreground">
+                    <strong className="text-foreground break-words">
                       {reviewTaller.telefono} · {reviewTaller.horario}
                     </strong>
                   </div>
