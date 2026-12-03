@@ -158,6 +158,23 @@ export interface SolicitudRefaccion {
   creada_en: Date;
 }
 
+export interface KybExpediente {
+  estado: "PENDIENTE" | "APROBADO" | "RECHAZADO";
+  tipo_persona?: "FISICA" | "MORAL";
+  clabe?: string;
+  csf_url?: string;
+  csf_nombre?: string;
+  ine_url?: string;
+  ine_nombre?: string;
+  comprobante_domicilio_url?: string;
+  comprobante_domicilio_nombre?: string;
+  fachada_url?: string;
+  fachada_nombre?: string;
+  motivo_rechazo?: string | null;
+  fecha_envio?: string;
+  fecha_revision?: string | null;
+}
+
 export interface Taller {
   id_taller: number;
   razon_social: string;
@@ -177,6 +194,7 @@ export interface Taller {
   nombre_dueno?: string;
   codigo_invitacion?: string;
   suscripcion?: SuscripcionTaller;
+  kyb_expediente?: KybExpediente | null;
 }
 
 export interface Cita {

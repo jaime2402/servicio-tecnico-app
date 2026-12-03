@@ -225,6 +225,17 @@ export default async function DashboardLayout({
     }
   }
 
+  let tallerKybBanner: { estado: "PENDIENTE" | "RECHAZADO"; motivo?: string | null } | null = null;
+  if (userRole === "TALLER" && userId > 0) {
+    const tRaw = mockStore.talleres.find((t) => t.id_taller === userId);
+    if (tRaw && !tRaw.documentos_validos) {
+      tallerKybBanner = {
+        estado: tRaw.kyb_expediente?.estado === "RECHAZADO" ? "RECHAZADO" : "PENDIENTE",
+        motivo: tRaw.kyb_expediente?.motivo_rechazo || null,
+      };
+    }
+  }
+
   return (
     <DashboardShell
       userRole={userRole}
@@ -243,6 +254,26 @@ export default async function DashboardLayout({
       openSupportCount={openSupportCount}
       globalNotice={getConfigPlataforma().aviso_global || null}
     >
+      {tallerKybBanner && (
+        <div
+          className={
+            tallerKybBanner.estado === "RECHAZADO"
+              ? "mb-5 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-xs text-destructive"
+              : "mb-5 rounded-2xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300"
+          }
+        >
+          <p className="font-bold">
+            {tallerKybBanner.estado === "RECHAZADO"
+              ? "Solicitud KYB denegada por LinkFix HQ"
+              : "Verificación KYB en revisión por LinkFix HQ"}
+          </p>
+          <p className="mt-0.5 opacity-90">
+            {tallerKybBanner.estado === "RECHAZADO"
+              ? `Motivo: ${tallerKybBanner.motivo || "Documentación rechazada."} Contáctanos en Soporte HQ para reenviar tus documentos.`
+              : "Tu sucursal aún no aparece en el mapa de clientes ni recibe órdenes hasta que un administrador valide tu constancia del SAT, INE, domicilio y fachada."}
+          </p>
+        </div>
+      )}
       {children}
     </DashboardShell>
   );

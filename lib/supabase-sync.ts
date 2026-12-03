@@ -122,7 +122,9 @@ export async function syncStoreWithSupabase(force = false): Promise<void> {
         descripcion: t.descripcion || "",
         email_dueno: t.email_dueno || "",
         password_dueno: t.password_dueno || "",
+        nombre_dueno: t.nombre_dueno || "",
         codigo_invitacion: t.codigo_invitacion || `LFX-TAL-${t.id_taller}`,
+        kyb_expediente: t.kyb_expediente || null,
       }));
     }
 

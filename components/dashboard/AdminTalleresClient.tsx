@@ -9,17 +9,22 @@ import {
   CheckCircle2,
   Copy,
   Crown,
+  ExternalLink,
   FileCheck2,
+  FileText,
   Loader2,
   MapPin,
   Plus,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Star,
   Store,
   Truck,
   Wrench,
+  XCircle,
 } from "lucide-react";
+import type { KybExpediente } from "@/lib/mock-data";
 import MapaWrapper from "@/app/(dashboard)/admin/talleres/MapaWrapper";
 import type { AdminTallerMapItem } from "@/app/(dashboard)/admin/talleres/MapaCentros";
 import {
@@ -43,13 +48,15 @@ export interface AdminTallerFullItem extends AdminTallerMapItem {
   horario: string;
   telefono: string;
   email_dueno: string;
+  nombre_dueno?: string;
   codigo_invitacion: string;
   ordenes_activas: number;
   ordenes_totales: number;
   ingresos_liquidados: number;
+  kyb_expediente?: KybExpediente | null;
 }
 
-type CentresViewMode = "ALL" | "TABLE" | "MAP";
+type CentresViewMode = "ALL" | "TABLE" | "MAP" | "PENDING_KYB";
 
 export default function AdminTalleresClient({
   talleres,
@@ -64,20 +71,29 @@ export default function AdminTalleresClient({
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [reviewTaller, setReviewTaller] = useState<AdminTallerFullItem | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [kybSubmitting, setKybSubmitting] = useState(false);
 
   const validadosCount = talleres.filter((t) => t.documentos_validos).length;
+  const pendingKybCount = talleres.filter((t) => !t.documentos_validos).length;
   const abiertosCount = talleres.filter((t) => t.abierto).length;
   const totalTecnicosRed = talleres.reduce((acc, t) => acc + (t.tecnicos?.length ?? 0), 0);
   const paidCount = talleres.filter((t) => t.visibilidad_activa).length;
 
   const filtered = useMemo(() => {
+    const base =
+      view === "PENDING_KYB"
+        ? talleres.filter((t) => !t.documentos_validos)
+        : talleres;
     const q = query.trim().toLowerCase();
-    if (!q) return talleres;
-    return talleres.filter((t) =>
+    if (!q) return base;
+    return base.filter((t) =>
       [
         t.razon_social,
         t.rfc,
         t.email_dueno,
+        t.nombre_dueno || "",
         t.codigo_invitacion,
         t.direcciones?.calle_numero || "",
       ]
@@ -85,7 +101,46 @@ export default function AdminTalleresClient({
         .toLowerCase()
         .includes(q)
     );
-  }, [talleres, query]);
+  }, [talleres, query, view]);
+
+  const handleKybDecision = async (
+    idTaller: number,
+    action: "APROBAR_KYB" | "RECHAZAR_KYB"
+  ) => {
+    if (action === "RECHAZAR_KYB" && rejectReason.trim().length < 5) {
+      toast.error(
+        "Motivo requerido",
+        "Escribe el motivo por el cual se deniega la cuenta (mínimo 5 caracteres)."
+      );
+      return;
+    }
+    setKybSubmitting(true);
+    try {
+      const res = await fetch("/api/admin/talleres", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id_taller: idTaller,
+          action,
+          motivo_rechazo: action === "RECHAZAR_KYB" ? rejectReason.trim() : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        toast.success(
+          action === "APROBAR_KYB" ? "Taller aprobado" : "Solicitud denegada",
+          data.message
+        );
+        setReviewTaller(null);
+        setRejectReason("");
+        router.refresh();
+      } else {
+        toast.error("Error", data.error || "No se pudo procesar la solicitud KYB.");
+      }
+    } finally {
+      setKybSubmitting(false);
+    }
+  };
 
   const handleToggleBranchFlag = async (
     idTaller: number,
@@ -353,6 +408,7 @@ export default function AdminTalleresClient({
           {(
             [
               { id: "ALL", label: "Mapa + Gobernanza" },
+              { id: "PENDING_KYB", label: `Pendientes KYB (${pendingKybCount})` },
               { id: "TABLE", label: "Solo Tabla KYB" },
               { id: "MAP", label: "Solo Mapa GPS" },
             ] as const
@@ -404,7 +460,7 @@ export default function AdminTalleresClient({
       {(view === "ALL" || view === "MAP") && <MapaWrapper talleres={filtered} />}
 
       {/* Tabla / Tarjetas de Supervisión Multi-Sede */}
-      {(view === "ALL" || view === "TABLE") && (
+      {(view === "ALL" || view === "TABLE" || view === "PENDING_KYB") && (
         <section className="rounded-2xl border border-border bg-card shadow-2xs overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-border bg-muted/25 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -514,6 +570,23 @@ export default function AdminTalleresClient({
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
+                      onClick={() => {
+                        setReviewTaller(taller);
+                        setRejectReason(taller.kyb_expediente?.motivo_rechazo || "");
+                      }}
+                      className={cn(
+                        "h-9 px-3 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer",
+                        !taller.documentos_validos
+                          ? "border-primary bg-primary text-primary-foreground hover:bg-primary/90"
+                          : "border-border bg-card text-foreground hover:bg-muted"
+                      )}
+                    >
+                      <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                      Revisar expediente KYB
+                    </button>
+
+                    <button
+                      type="button"
                       disabled={busyDoc}
                       onClick={() =>
                         handleToggleBranchFlag(taller.id_taller, "TOGGLE_DOCUMENTOS")
@@ -583,6 +656,212 @@ export default function AdminTalleresClient({
           </div>
         </section>
       )}
+
+      {/* Modal de Revisión de Expediente KYB */}
+      <Dialog
+        open={Boolean(reviewTaller)}
+        onOpenChange={(open) => {
+          if (!open) {
+            setReviewTaller(null);
+            setRejectReason("");
+          }
+        }}
+      >
+        <DialogContent className="max-w-2xl max-h-[90dvh] overflow-y-auto">
+          {reviewTaller && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-primary" />
+                  Expediente KYB · {reviewTaller.razon_social}
+                </DialogTitle>
+                <DialogDescription>
+                  Verifica los datos fiscales ante el SAT, identidad del responsable y evidencia física del taller antes de autorizar su publicación.
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="space-y-4 pt-2 text-xs">
+                {/* Datos generales y fiscales */}
+                <div className="rounded-xl border border-border bg-muted/30 p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <span className="text-muted-foreground block">Razón social</span>
+                    <strong className="text-foreground">{reviewTaller.razon_social}</strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">RFC / Régimen</span>
+                    <strong className="font-mono text-foreground">
+                      {reviewTaller.rfc} ·{" "}
+                      {reviewTaller.kyb_expediente?.tipo_persona === "MORAL"
+                        ? "Persona Moral"
+                        : "Persona Física / RESICO"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Titular / Representante</span>
+                    <strong className="text-foreground">
+                      {reviewTaller.nombre_dueno || "No especificado"} ({reviewTaller.email_dueno})
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground block">Teléfono y Horario</span>
+                    <strong className="text-foreground">
+                      {reviewTaller.telefono} · {reviewTaller.horario}
+                    </strong>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <span className="text-muted-foreground block">Dirección y GPS</span>
+                    <strong className="text-foreground">
+                      {reviewTaller.direcciones?.calle_numero || "Sin dirección"}{" "}
+                      {reviewTaller.direcciones?.coordenadas_gps
+                        ? `(${reviewTaller.direcciones.coordenadas_gps})`
+                        : ""}
+                    </strong>
+                  </div>
+                  {reviewTaller.kyb_expediente?.clabe && (
+                    <div className="sm:col-span-2">
+                      <span className="text-muted-foreground block">CLABE interbancaria</span>
+                      <strong className="font-mono text-foreground">
+                        {reviewTaller.kyb_expediente.clabe}
+                      </strong>
+                    </div>
+                  )}
+                </div>
+
+                {/* Documentos adjuntos */}
+                <div className="space-y-2">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Documentación comprobatoria (México)
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {[
+                      {
+                        label: "Constancia de Situación Fiscal (SAT)",
+                        url: reviewTaller.kyb_expediente?.csf_url,
+                        name: reviewTaller.kyb_expediente?.csf_nombre,
+                      },
+                      {
+                        label: "INE / Identificación oficial",
+                        url: reviewTaller.kyb_expediente?.ine_url,
+                        name: reviewTaller.kyb_expediente?.ine_nombre,
+                      },
+                      {
+                        label: "Comprobante de domicilio del local",
+                        url: reviewTaller.kyb_expediente?.comprobante_domicilio_url,
+                        name: reviewTaller.kyb_expediente?.comprobante_domicilio_nombre,
+                      },
+                      {
+                        label: "Foto de la fachada del local",
+                        url: reviewTaller.kyb_expediente?.fachada_url,
+                        name: reviewTaller.kyb_expediente?.fachada_nombre,
+                      },
+                    ].map((doc) => {
+                      const isImage =
+                        Boolean(doc.url) &&
+                        (doc.url!.startsWith("data:image/") ||
+                          /\.(png|jpe?g|webp|gif)(\?|$)/i.test(doc.url!));
+                      return (
+                        <div
+                          key={doc.label}
+                          className="rounded-xl border border-border bg-card p-3 space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="font-semibold text-foreground">{doc.label}</span>
+                            {doc.url ? (
+                              <Badge
+                                variant="outline"
+                                className="border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[10px]"
+                              >
+                                Adjunto
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                                Sin archivo
+                              </Badge>
+                            )}
+                          </div>
+                          {isImage && doc.url && (
+                            /* eslint-disable-next-line @next/next/no-img-element */
+                            <img
+                              src={doc.url}
+                              alt={doc.label}
+                              className="w-full h-32 object-cover rounded-lg border border-border bg-muted"
+                            />
+                          )}
+                          {doc.url ? (
+                            <a
+                              href={doc.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              download={doc.name || "documento"}
+                              className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-primary hover:underline"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5" />
+                              Ver / descargar {doc.name ? `(${doc.name})` : "archivo"}
+                            </a>
+                          ) : (
+                            <p className="text-[11px] text-muted-foreground">
+                              Este taller se dio de alta sin expediente digital.
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Motivo de rechazo + Botones Aprobar / Denegar */}
+                <div className="rounded-xl border border-border bg-muted/20 p-3.5 space-y-3">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="kyb-reject-reason"
+                      className="text-xs font-semibold text-foreground"
+                    >
+                      Motivo de rechazo (solo si vas a denegar la solicitud)
+                    </label>
+                    <input
+                      id="kyb-reject-reason"
+                      value={rejectReason}
+                      onChange={(e) => setRejectReason(e.target.value)}
+                      placeholder="Ej. Constancia del SAT vencida o la foto de fachada no coincide con la dirección..."
+                      className="w-full h-10 rounded-xl border border-input bg-background px-3 text-xs text-foreground outline-none focus:border-primary"
+                    />
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+                    <Button
+                      type="button"
+                      disabled={kybSubmitting}
+                      onClick={() => handleKybDecision(reviewTaller.id_taller, "APROBAR_KYB")}
+                      className="flex-1 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+                    >
+                      {kybSubmitting ? (
+                        <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                      ) : (
+                        <CheckCircle2 className="w-4 h-4 mr-1.5" />
+                      )}
+                      Aprobar cuenta y publicar en mapa
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={kybSubmitting}
+                      onClick={() => handleKybDecision(reviewTaller.id_taller, "RECHAZAR_KYB")}
+                      className="flex-1 h-10 rounded-xl border-destructive/40 text-destructive hover:bg-destructive/10 text-xs font-semibold cursor-pointer"
+                    >
+                      {kybSubmitting ? (
+                        <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
+                      ) : (
+                        <XCircle className="w-4 h-4 mr-1.5" />
+                      )}
+                      Denegar solicitud
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

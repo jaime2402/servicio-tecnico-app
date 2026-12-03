@@ -4,12 +4,55 @@ import {
   getFullTalleres,
   getNextId,
   mockStore,
+  type KybExpediente,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { hashPassword } from "@/lib/password";
+
+interface KybDocInput {
+  dataUrl?: string;
+  name?: string;
+}
+
+async function uploadKybDocToStorage(
+  sb: ReturnType<typeof getServiceSupabase>,
+  prefix: string,
+  doc?: KybDocInput | null
+): Promise<{ url: string; nombre: string }> {
+  const fallbackName = String(doc?.name || "documento").trim() || "documento";
+  const dataUrl = String(doc?.dataUrl || "").trim();
+  if (!dataUrl) return { url: "", nombre: fallbackName };
+
+  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+  if (!match) {
+    return { url: dataUrl, nombre: fallbackName };
+  }
+
+  try {
+    const contentType = match[1];
+    const buffer = Buffer.from(match[2], "base64");
+    const safeName = fallbackName.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const filePath = `kyb/${prefix}-${Date.now()}-${safeName}`;
+    const { error: uploadError } = await sb.storage
+      .from("comprobantes")
+      .upload(filePath, buffer, { contentType, upsert: false });
+
+    if (!uploadError) {
+      const { data: pub } = sb.storage.from("comprobantes").getPublicUrl(filePath);
+      if (pub?.publicUrl) {
+        return { url: pub.publicUrl, nombre: fallbackName };
+      }
+    }
+  } catch {
+    // Fallback al dataUrl si Storage falla
+  }
+  return { url: dataUrl, nombre: fallbackName };
+}
 
 export async function POST(req: Request) {
   try {
+    await syncStoreWithSupabase();
     if (!getConfigPlataforma().registro_talleres_abierto) {
       return NextResponse.json(
         {
@@ -33,6 +76,9 @@ export async function POST(req: Request) {
       email_dueno,
       password_dueno,
       nombre_dueno,
+      tipo_persona,
+      clabe,
+      kyb_docs,
     } = await req.json();
 
     const cleanRazon = String(razon_social || "").trim();
@@ -74,6 +120,36 @@ export async function POST(req: Request) {
       );
     }
 
+    const cleanClabe = String(clabe || "").replace(/\D/g, "");
+    if (cleanClabe && cleanClabe.length !== 18) {
+      return NextResponse.json(
+        { error: "La CLABE interbancaria debe tener exactamente 18 dígitos." },
+        { status: 400 }
+      );
+    }
+
+    const docs = (kyb_docs || {}) as {
+      csf?: KybDocInput;
+      ine?: KybDocInput;
+      comprobante_domicilio?: KybDocInput;
+      fachada?: KybDocInput;
+    };
+
+    if (
+      !docs.csf?.dataUrl ||
+      !docs.ine?.dataUrl ||
+      !docs.comprobante_domicilio?.dataUrl ||
+      !docs.fachada?.dataUrl
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Debes adjuntar los 4 documentos de verificación KYB: Constancia Fiscal (SAT), INE, Comprobante de domicilio y Foto de fachada.",
+        },
+        { status: 400 }
+      );
+    }
+
     const nuevaDireccion = {
       id_direccion: getNextId(mockStore.direcciones, (d) => d.id_direccion),
       id_usuario: null,
@@ -94,12 +170,37 @@ export async function POST(req: Request) {
       .slice(0, 6) || "TALLER";
 
     const hashedPasswordDueno = cleanEmail ? hashPassword(cleanPass) : undefined;
+    const sb = getServiceSupabase();
+    const docPrefix = `${slug}-${nextTallerId}`;
+    const [csfUp, ineUp, domUp, facUp] = await Promise.all([
+      uploadKybDocToStorage(sb, `${docPrefix}-csf`, docs.csf),
+      uploadKybDocToStorage(sb, `${docPrefix}-ine`, docs.ine),
+      uploadKybDocToStorage(sb, `${docPrefix}-dom`, docs.comprobante_domicilio),
+      uploadKybDocToStorage(sb, `${docPrefix}-fachada`, docs.fachada),
+    ]);
+
+    const kybExpediente: KybExpediente = {
+      estado: "PENDIENTE",
+      tipo_persona: tipo_persona === "MORAL" ? "MORAL" : "FISICA",
+      clabe: cleanClabe || undefined,
+      csf_url: csfUp.url,
+      csf_nombre: csfUp.nombre,
+      ine_url: ineUp.url,
+      ine_nombre: ineUp.nombre,
+      comprobante_domicilio_url: domUp.url,
+      comprobante_domicilio_nombre: domUp.nombre,
+      fachada_url: facUp.url,
+      fachada_nombre: facUp.nombre,
+      motivo_rechazo: null,
+      fecha_envio: new Date().toISOString(),
+      fecha_revision: null,
+    };
 
     const nuevoTaller = {
       id_taller: nextTallerId,
       razon_social: cleanRazon,
       rfc: cleanRfc || "XAXX010101000",
-      documentos_validos: true,
+      documentos_validos: false,
       id_direccion: nuevaDireccion.id_direccion,
       rating_promedio_calculado: 0,
       telefono: cleanTel || undefined,
@@ -107,11 +208,12 @@ export async function POST(req: Request) {
       tiempo_espera: "15 min",
       especialidades: parsedEspecialidades,
       servicio_domicilio: Boolean(servicio_domicilio),
-      abierto: true,
+      abierto: false,
       email_dueno: cleanEmail || undefined,
       password_dueno: hashedPasswordDueno,
       nombre_dueno: cleanDueno || "Encargado de sucursal",
       codigo_invitacion: `LFX-${slug}-${String(nextTallerId).padStart(2, "0")}26`,
+      kyb_expediente: kybExpediente,
       suscripcion: {
         plan: "FREE" as const,
         estado: "CANCELADA" as const,
@@ -126,7 +228,6 @@ export async function POST(req: Request) {
 
     // Persistir directamente en base de datos Supabase
     try {
-      const sb = getServiceSupabase();
       const { data: dbDir } = await sb
         .from("direcciones")
         .insert({
@@ -142,31 +243,36 @@ export async function POST(req: Request) {
         .insert({
           razon_social: nuevoTaller.razon_social,
           rfc: nuevoTaller.rfc,
-          documentos_validos: true,
+          documentos_validos: false,
           rating_promedio_calculado: 0,
           id_direccion: finalDirId,
           telefono: nuevoTaller.telefono,
           horario: nuevoTaller.horario,
           especialidades: nuevoTaller.especialidades,
           servicio_domicilio: nuevoTaller.servicio_domicilio,
-          abierto: true,
+          abierto: false,
           email_dueno: nuevoTaller.email_dueno,
           password_dueno: nuevoTaller.password_dueno,
           nombre_dueno: nuevoTaller.nombre_dueno,
           codigo_invitacion: nuevoTaller.codigo_invitacion,
+          kyb_expediente: kybExpediente as unknown as never,
         })
         .select()
         .single();
 
       if (dbTaller?.id_taller) {
         nuevoTaller.id_taller = dbTaller.id_taller;
-        await sb.from("suscripciones_taller").insert({
-          id_taller: dbTaller.id_taller,
-          plan: "FREE",
-          estado: "CANCELADA",
-          precio_mensual: 0,
+        await sb.from("notificaciones").insert({
+          usuario_id: 1,
+          role: "ADMIN",
+          titulo: "Nueva solicitud KYB de taller",
+          mensaje: `${nuevoTaller.razon_social} envió su expediente fiscal y documentos para validación.`,
+          tipo: "INFO",
+          leida: false,
+          url_destino: "/admin/talleres",
         });
       }
+      invalidateSyncCache();
     } catch (dbErr) {
       console.warn("Aviso guardando taller en Supabase:", dbErr);
     }
@@ -192,6 +298,7 @@ export async function GET() {
         .from("talleres")
         .select("*, direcciones(*), suscripciones_taller(*)")
         .eq("abierto", true)
+        .eq("documentos_validos", true)
         .order("rating_promedio_calculado", { ascending: false }),
       sb.from("resenas").select("id_taller, estrellas"),
       sb.from("anuncios_taller").select("id_anuncio, id_taller, titulo, etiqueta_promo, activo"),
@@ -231,7 +338,28 @@ export async function GET() {
         activeAdsByTaller.set(a.id_taller, list);
       }
 
-      const formatted = dbTalleres.map((t: any) => {
+      interface DbTallerRow {
+        id_taller: number;
+        razon_social: string;
+        rfc: string;
+        horario?: string | null;
+        telefono?: string | null;
+        tiempo_espera?: string | null;
+        especialidades?: string[] | null;
+        servicio_domicilio?: boolean | null;
+        abierto?: boolean | null;
+        direcciones?: {
+          calle_numero?: string | null;
+          colonia?: string | null;
+          coordenadas_gps?: string | null;
+        } | null;
+        suscripciones_taller?:
+          | { plan?: string; estado?: string; fecha_fin?: string | null }
+          | { plan?: string; estado?: string; fecha_fin?: string | null }[]
+          | null;
+      }
+
+      const formatted = (dbTalleres as unknown as DbTallerRow[]).map((t) => {
         const sub = Array.isArray(t.suscripciones_taller)
           ? t.suscripciones_taller[0]
           : t.suscripciones_taller;
@@ -239,7 +367,7 @@ export async function GET() {
         const notExpired = !sub?.fecha_fin || new Date(sub.fecha_fin).getTime() > Date.now();
         const visibilidadActiva =
           Boolean(sub) &&
-          sub.estado === "ACTIVA" &&
+          sub?.estado === "ACTIVA" &&
           (plan === "PRO" || plan === "PARTNER") &&
           notExpired;
         const ads = visibilidadActiva ? activeAdsByTaller.get(t.id_taller) || [] : [];

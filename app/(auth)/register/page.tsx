@@ -12,12 +12,13 @@ import {
   ArrowRight,
   Building2,
   Check,
-  CheckCircle2,
   Clock,
   Copy,
   Crosshair,
   Eye,
   EyeOff,
+  FileCheck2,
+  FileText,
   Loader2,
   Lock,
   Mail,
@@ -27,6 +28,7 @@ import {
   Store,
   Ticket,
   Truck,
+  Upload,
   User,
   Wrench,
 } from "lucide-react";
@@ -108,6 +110,19 @@ export default function RegisterPage() {
   const [coordenadasStr, setCoordenadasStr] = useState("");
   const [direccionAutomatica, setDireccionAutomatica] = useState("");
   const [servicioDomicilio, setServicioDomicilio] = useState(true);
+  const [tipoPersona, setTipoPersona] = useState<"FISICA" | "MORAL">("FISICA");
+  const [clabe, setClabe] = useState("");
+  const [kybDocs, setKybDocs] = useState<{
+    csf: { dataUrl: string; name: string } | null;
+    ine: { dataUrl: string; name: string } | null;
+    comprobante_domicilio: { dataUrl: string; name: string } | null;
+    fachada: { dataUrl: string; name: string } | null;
+  }>({
+    csf: null,
+    ine: null,
+    comprobante_domicilio: null,
+    fachada: null,
+  });
   const [locating, setLocating] = useState(false);
   const [externalCoords, setExternalCoords] = useState<{ lat: number; lng: number } | null>(
     null
@@ -320,6 +335,28 @@ export default function RegisterPage() {
     }
   };
 
+  const handleKybFileChange = (
+    key: "csf" | "ine" | "comprobante_domicilio" | "fachada",
+    file: File | null
+  ) => {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setError(`El archivo "${file.name}" supera el límite de 4 MB.`);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setKybDocs((prev) => ({
+          ...prev,
+          [key]: { dataUrl: reader.result as string, name: file.name },
+        }));
+        setError("");
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleSubmitTaller = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setError("");
@@ -328,6 +365,24 @@ export default function RegisterPage() {
       setError(
         "Falta marcar la ubicación de tu local en el mapa de la derecha (o usa el botón GPS)."
       );
+      return;
+    }
+
+    if (
+      !kybDocs.csf ||
+      !kybDocs.ine ||
+      !kybDocs.comprobante_domicilio ||
+      !kybDocs.fachada
+    ) {
+      setError(
+        "Sube los 4 documentos de verificación KYB (Constancia Fiscal SAT, INE, Comprobante de domicilio y Foto de fachada)."
+      );
+      return;
+    }
+
+    const cleanClabe = clabe.replace(/\D/g, "");
+    if (cleanClabe && cleanClabe.length !== 18) {
+      setError("La CLABE interbancaria debe tener 18 dígitos.");
       return;
     }
 
@@ -348,6 +403,9 @@ export default function RegisterPage() {
       nombre_dueno: String(data.nombre_dueno || "").trim(),
       email_dueno: String(data.email_dueno || "").trim().toLowerCase(),
       password_dueno: String(data.password_dueno || "").trim(),
+      tipo_persona: tipoPersona,
+      clabe: cleanClabe || undefined,
+      kyb_docs: kybDocs,
     };
 
     try {
@@ -509,20 +567,20 @@ export default function RegisterPage() {
 
           {/* PANTALLA DE ÉXITO AL CREAR CUENTA DE TALLER */}
           {createdTaller ? (
-            <div className="rounded-2xl border border-emerald-500/35 bg-card p-5 sm:p-6 space-y-5 shadow-2xs">
+            <div className="rounded-2xl border border-amber-500/35 bg-card p-5 sm:p-6 space-y-5 shadow-2xs">
               <div className="flex items-start gap-3.5">
-                <span className="size-11 rounded-2xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
+                <span className="size-11 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                  <ShieldCheck className="w-6 h-6" aria-hidden="true" />
                 </span>
                 <div className="space-y-1">
-                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                    Cuenta y sucursal activas
+                  <p className="font-mono text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                    Expediente KYB enviado · En revisión
                   </p>
                   <h2 className="text-lg font-bold text-foreground">
-                    {createdTaller.razon_social} ya está en LinkFix
+                    {createdTaller.razon_social} fue registrado
                   </h2>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Tu acceso de dueño y tu local ya quedaron publicados. Puedes entrar directo a tu Portal Taller o compartir tu código con tus técnicos.
+                    Ya puedes entrar a tu Portal Taller, pero tu sucursal permanecerá oculta en el mapa de clientes hasta que LinkFix HQ valide tus documentos (SAT, INE, domicilio y fachada).
                   </p>
                 </div>
               </div>
@@ -826,6 +884,118 @@ export default function RegisterPage() {
                 )}
               </div>
 
+              {/* SECCIÓN 3: VERIFICACIÓN KYB MÉXICO (SAT + IDENTIDAD + LOCAL) */}
+              <div className="rounded-2xl border border-border bg-card p-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-primary flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                    3. Verificación KYB México (Taller real)
+                  </p>
+                  <span className="text-[10px] font-medium text-muted-foreground">
+                    Máx. 4 MB c/u
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-foreground">
+                      Régimen / Tipo de persona *
+                    </label>
+                    <select
+                      value={tipoPersona}
+                      onChange={(e) =>
+                        setTipoPersona(e.target.value as "FISICA" | "MORAL")
+                      }
+                      className={inputCls}
+                    >
+                      <option value="FISICA">Persona Física / RESICO</option>
+                      <option value="MORAL">Persona Moral (Empresa)</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="tal-clabe" className="text-xs font-semibold text-foreground">
+                      CLABE interbancaria (18 dígitos, opcional)
+                    </label>
+                    <input
+                      id="tal-clabe"
+                      value={clabe}
+                      onChange={(e) =>
+                        setClabe(e.target.value.replace(/\D/g, "").slice(0, 18))
+                      }
+                      placeholder="012345678901234567"
+                      className={cn(inputCls, "font-mono")}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {(
+                    [
+                      {
+                        key: "csf" as const,
+                        label: "Constancia Situación Fiscal (SAT) *",
+                        accept: "application/pdf,image/*",
+                        hint: "PDF o imagen legible",
+                      },
+                      {
+                        key: "ine" as const,
+                        label: "INE del responsable *",
+                        accept: "image/*,application/pdf",
+                        hint: "Frente legible",
+                      },
+                      {
+                        key: "comprobante_domicilio" as const,
+                        label: "Comprobante de domicilio *",
+                        accept: "application/pdf,image/*",
+                        hint: "CFE, Telmex o renta",
+                      },
+                      {
+                        key: "fachada" as const,
+                        label: "Foto de la fachada del local *",
+                        accept: "image/*",
+                        hint: "Letrero y entrada visibles",
+                      },
+                    ] as const
+                  ).map((doc) => {
+                    const uploaded = kybDocs[doc.key];
+                    return (
+                      <label
+                        key={doc.key}
+                        className={cn(
+                          "flex items-center gap-2.5 rounded-xl border px-3 py-2.5 cursor-pointer transition-colors",
+                          uploaded
+                            ? "border-emerald-500/40 bg-emerald-500/8"
+                            : "border-dashed border-border bg-muted/30 hover:border-primary/50"
+                        )}
+                      >
+                        <input
+                          type="file"
+                          accept={doc.accept}
+                          className="sr-only"
+                          onChange={(e) =>
+                            handleKybFileChange(doc.key, e.target.files?.[0] ?? null)
+                          }
+                        />
+                        {uploaded ? (
+                          <FileCheck2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        ) : (
+                          <Upload className="w-4 h-4 text-primary shrink-0" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <span className="block text-[11px] font-semibold text-foreground truncate">
+                            {doc.label}
+                          </span>
+                          <span className="block text-[10px] text-muted-foreground truncate">
+                            {uploaded ? uploaded.name : doc.hint}
+                          </span>
+                        </div>
+                        {uploaded && <FileText className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
               <Button
                 type="submit"
                 disabled={loading}
@@ -834,11 +1004,11 @@ export default function RegisterPage() {
                 {loading ? (
                   <span className="flex items-center justify-center gap-2">
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Creando cuenta y publicando taller...
+                    Enviando expediente KYB...
                   </span>
                 ) : (
                   <span className="flex items-center justify-center gap-2">
-                    Crear cuenta y afiliar mi taller
+                    Enviar solicitud y crear cuenta
                     <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </span>
                 )}

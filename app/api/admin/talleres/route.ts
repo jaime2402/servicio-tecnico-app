@@ -9,7 +9,7 @@ import {
   type PlanTaller,
 } from "@/lib/mock-data";
 import { getServiceSupabase } from "@/lib/supabase";
-import { syncStoreWithSupabase } from "@/lib/supabase-sync";
+import { invalidateSyncCache, syncStoreWithSupabase } from "@/lib/supabase-sync";
 import { hashPassword } from "@/lib/password";
 
 export const dynamic = "force-dynamic";
@@ -218,6 +218,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
+    await syncStoreWithSupabase();
     getFullTalleres();
     const session = await getServerSession(authOptions);
     const user = session?.user as { id?: string; role?: string } | undefined;
@@ -230,6 +231,101 @@ export async function PATCH(request: Request) {
     const taller = mockStore.talleres.find((t) => t.id_taller === idTaller);
     if (!taller) {
       return NextResponse.json({ error: "Sucursal no encontrada" }, { status: 404 });
+    }
+
+    if (body.action === "APROBAR_KYB") {
+      taller.documentos_validos = true;
+      taller.abierto = true;
+      const nextKyb = {
+        ...(taller.kyb_expediente || {}),
+        estado: "APROBADO" as const,
+        motivo_rechazo: null,
+        fecha_revision: new Date().toISOString(),
+      };
+      taller.kyb_expediente = nextKyb;
+
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("talleres")
+          .update({
+            documentos_validos: true,
+            abierto: true,
+            kyb_expediente: nextKyb as unknown as never,
+          })
+          .eq("id_taller", idTaller);
+        await sb.from("notificaciones").insert({
+          usuario_id: idTaller,
+          role: "TALLER",
+          titulo: "Expediente KYB aprobado",
+          mensaje: `Tu taller ${taller.razon_social} fue verificado por LinkFix HQ y ya es visible en el mapa de clientes.`,
+          tipo: "SUCCESS",
+          leida: false,
+          url_destino: "/taller/configuracion",
+        });
+        invalidateSyncCache();
+      } catch (err) {
+        console.warn("Aviso aprobando KYB en Supabase:", err);
+      }
+
+      return NextResponse.json({
+        success: true,
+        documentos_validos: true,
+        abierto: true,
+        kyb_expediente: nextKyb,
+        message: `${taller.razon_social} fue aprobado y publicado en el mapa de clientes.`,
+      });
+    }
+
+    if (body.action === "RECHAZAR_KYB") {
+      const motivo = String(body.motivo_rechazo || "").trim();
+      if (motivo.length < 5) {
+        return NextResponse.json(
+          { error: "Indica el motivo del rechazo (mínimo 5 caracteres)." },
+          { status: 400 }
+        );
+      }
+      taller.documentos_validos = false;
+      taller.abierto = false;
+      const nextKyb = {
+        ...(taller.kyb_expediente || {}),
+        estado: "RECHAZADO" as const,
+        motivo_rechazo: motivo,
+        fecha_revision: new Date().toISOString(),
+      };
+      taller.kyb_expediente = nextKyb;
+
+      try {
+        const sb = getServiceSupabase();
+        await sb
+          .from("talleres")
+          .update({
+            documentos_validos: false,
+            abierto: false,
+            kyb_expediente: nextKyb as unknown as never,
+          })
+          .eq("id_taller", idTaller);
+        await sb.from("notificaciones").insert({
+          usuario_id: idTaller,
+          role: "TALLER",
+          titulo: "Expediente KYB rechazado",
+          mensaje: `Solicitud denegada: ${motivo}`,
+          tipo: "ERROR",
+          leida: false,
+          url_destino: "/taller/soporte",
+        });
+        invalidateSyncCache();
+      } catch (err) {
+        console.warn("Aviso rechazando KYB en Supabase:", err);
+      }
+
+      return NextResponse.json({
+        success: true,
+        documentos_validos: false,
+        abierto: false,
+        kyb_expediente: nextKyb,
+        message: `Solicitud de ${taller.razon_social} denegada.`,
+      });
     }
 
     if (body.action === "TOGGLE_DOCUMENTOS") {
